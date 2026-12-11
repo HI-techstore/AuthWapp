@@ -1,0 +1,27 @@
+{
+  "name": "authwapp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted WhatsApp OTP gateway: send and verify one-time passwords through your own WhatsApp session.",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test",
+    "setup": "node scripts/setup.js",
+    "status": "node scripts/cli.js status",
+    "otp:send": "node scripts/cli.js send",
+    "otp:verify": "node scripts/cli.js verify",
+    "session:restart": "node scripts/cli.js restart",
+    "session:logout": "node scripts/cli.js logout"
+  },
+  "dependencies": {
+    "baileys": "7.2.1",
+    "qrcode": "1.5.4"
+  }
+}

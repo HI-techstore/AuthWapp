@@ -1,0 +1,30 @@
+# docker compose up -d --build
+# docker compose logs -f authwapp      <- the QR code to scan is printed here
+services:
+  authwapp:
+    build: .
+    image: authwapp:local
+    restart: unless-stopped
+    # Create it first: cp .env.example .env, then set AUTHWAPP_API_KEY (32+ random characters).
+    env_file: .env
+    environment:
+      # These two describe the inside of the container and override the .env file.
+      # To use another port on the host, change the left-hand side of "ports" below.
+      HOST: 0.0.0.0
+      PORT: 3000
+    ports:
+      # Reachable from this machine only. Put a reverse proxy with HTTPS in front
+      # before opening it to anything else.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - authwapp-data:/app/data
+    # The gateway needs no extra privilege.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  # Holds the WhatsApp session. Deleting it unlinks nothing on the phone,
+  # but the gateway will have to be linked again.
+  authwapp-data:

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07110d">
+  <meta name="description" content="AuthWapp is a self-hosted WhatsApp OTP gateway for developers. Link a WhatsApp number, send and verify one-time passwords with two API calls, and keep everything on your own server.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="AuthWapp — WhatsApp OTP Gateway">
+  <meta property="og:description" content="Self-hosted WhatsApp OTP gateway. Send and verify one-time passwords through your own WhatsApp number, with two API calls.">
+  <title>AuthWapp — WhatsApp OTP Gateway</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#top">Skip to content</a>
+  <div class="announcement"><strong>Open source by design.</strong> Self-host your WhatsApp OTP gateway and keep control of your infrastructure.</div>
+
+  <header>
+    <div class="wrap nav">
+      <a class="brand brand-image" href="#top" aria-label="AuthWapp home">
+        <img src="assets/authwapp-logo.png" width="188" height="61" alt="AuthWapp — WhatsApp OTP Gateway">
+      </a>
+      <nav class="nav-links" id="navLinks" aria-label="Main">
+        <a href="#features">Features</a><a href="#api">API</a><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#deploy">Self-hosting</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn-quiet" href="documentation.html">Read the docs <span aria-hidden="true">↗</span></a>
+        <a class="btn btn-primary" href="https://github.com/HI-techstore/AuthWapp"><span><span class="hide-sm">View on </span>GitHub</span> <span aria-hidden="true">↗</span></a>
+        <button class="menu-btn" id="menuBtn" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="navLinks">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <div class="eyebrow"><i class="pulse"></i> WhatsApp OTP Gateway</div>
+          <h1>Verification,<br><span class="accent">on your terms.</span></h1>
+          <p class="hero-copy">A developer-first gateway for sending and verifying one-time passwords through WhatsApp. Link your number once, call two endpoints, and run the service on infrastructure you control.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/HI-techstore/AuthWapp">⌘ &nbsp; Explore on GitHub</a>
+            <a class="btn btn-quiet" href="#how">See how it works <span aria-hidden="true">↓</span></a>
+          </div>
+          <div class="micro">
+            <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Self-hosted</span>
+            <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> REST API</span>
+            <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Open source</span>
+          </div>
+        </div>
+
+        <div class="terminal" aria-label="Illustrative API request and OTP message">
+          <div class="terminal-top"><div class="dots"><i></i><i></i><i></i></div><span>authwapp · request preview</span><span>● LOCAL</span></div>
+          <div class="terminal-body">
+            <div class="request"><span><span class="method">POST</span> &nbsp; /api/v1/otp/send</span><span>application/json</span></div>
+            <div class="code"><span class="token-muted">// Example request</span><br>{<br>&nbsp; <span class="token-blue">"phone"</span>: <span class="token-green">"+15551234567"</span>,<br>&nbsp; <span class="token-blue">"purpose"</span>: <span class="token-green">"login"</span><br>}</div>
+            <div class="response">
+              <div class="response-head"><span>MESSAGE PREVIEW</span><span class="status">● Example only</span></div>
+              <div class="otp-preview">
+                <div class="otp-bubble">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4.2A8 8 0 1 1 20 11.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+                </div>
+                <div><div class="otp-digits">••••••</div><div class="otp-note">Your sign-in code · expires in 5 minutes</div></div>
+              </div>
+            </div>
+            <p class="muted-small terminal-note">Illustration. The real message is sent from your own WhatsApp number.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="trust">
+      <div class="wrap trust-inner">
+        <strong>BUILT FOR DEVELOPERS</strong><span>REST-first integration</span><span>Docker-friendly</span><span>Bring your own server</span><span>No per-message fees</span>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <div class="section-head"><div class="kicker">Why AuthWapp</div><h2>OTP infrastructure without the black box.</h2><p>Keep the verification flow simple, observable, and under your control. AuthWapp is designed to fit into the stack you already use.</p></div>
+        <div class="grid-3">
+          <article class="feature"><div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5h16v14H4zM8 9h8M8 13h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div><h3>Simple REST API</h3><p>Two JSON endpoints, send and verify, with stable error codes. Any backend that can make an HTTP request can use it.</p></article>
+          <article class="feature"><div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v18m-7-7 7 7 7-7M5 6l7-3 7 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>Self-hosted</h3><p>One Node.js process on your own server. No account to open, no per-message fee, no third party between you and your users.</p></article>
+          <article class="feature"><div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="1.8"/></svg></div><h3>Verification rules built in</h3><p>Codes expire, work once and are tied to a number and a purpose. Wrong guesses are counted, and the code is destroyed when they run out.</p></article>
+          <article class="feature"><div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.4 8 8 9 4.6-1 8-4 8-9V7l-8-4Z" stroke="currentColor" stroke-width="1.8"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div><h3>Sending limits built in</h3><p>A resend cooldown, an hourly cap per number and global caps per minute and per day keep a bug or a leaked key from flooding people.</p></article>
+          <article class="feature"><div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M7 4v6m10-6v6M5 13h14v7H5z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>Session management</h3><p>Link your number once, with a QR code or a pairing code. Reconnection is automatic, and the state of the session is one API call away.</p></article>
+          <article class="feature"><div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 8 3 12l5 4M16 8l5 4-5 4M14 5l-4 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>Developer-friendly</h3><p>A drop-in Laravel integration ships with the gateway, next to examples for Node.js, Python and cURL, and a dry-run mode to build without a phone.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section id="api" class="band">
+      <div class="wrap split">
+        <div class="split-copy">
+          <div class="kicker">A clean integration</div><h2>Two calls between your app and WhatsApp.</h2>
+          <p>Your application requests a code. The gateway delivers it over WhatsApp, then checks what the user typed: expiry, attempts and single use are handled for you. Your backend stays in charge of granting access.</p>
+          <ul class="check-list">
+            <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Consistent JSON request and response format</li>
+            <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> API key authentication for server-to-server calls</li>
+            <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Language-agnostic: use it from any backend</li>
+          </ul>
+        </div>
+        <div class="code-panel" data-tabs>
+          <div class="tabs" role="tablist" aria-label="Code examples">
+            <button class="tab active" type="button" data-tab="curl" role="tab" aria-selected="true">cURL</button>
+            <button class="tab" type="button" data-tab="php" role="tab" aria-selected="false">PHP</button>
+            <button class="tab" type="button" data-tab="js" role="tab" aria-selected="false">Node.js</button>
+            <button class="tab" type="button" data-tab="verify" role="tab" aria-selected="false">Verify</button>
+          </div>
+          <div class="code-content">
+<pre data-panel="curl">curl -X POST http://127.0.0.1:3000/api/v1/otp/send \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "phone": "+15551234567",
+    "purpose": "login"
+  }'</pre>
+<pre data-panel="php" hidden>$response = Http::withToken(config('authwapp.key'))
+    -&gt;post('http://127.0.0.1:3000/api/v1/otp/send', [
+        'phone' =&gt; '+15551234567',
+        'purpose' =&gt; 'login',
+    ]);
+
+$data = $response-&gt;json();</pre>
+<pre data-panel="js" hidden>const response = await fetch(
+  'http://127.0.0.1:3000/api/v1/otp/send',
+  {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer YOUR_API_KEY',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      phone: '+15551234567',
+      purpose: 'login'
+    })
+  }
+);
+
+const data = await response.json();</pre>
+<pre data-panel="verify" hidden>curl -X POST http://127.0.0.1:3000/api/v1/otp/verify \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "phone": "+15551234567",
+    "code": "123456",
+    "purpose": "login"
+  }'
+
+# 200 { "ok": true, "verified": true }
+# 422 { "ok": false, "error": "invalid_code" }</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="wrap">
+        <div class="section-head"><div class="kicker">Getting started</div><h2>From QR code to API call.</h2><p>A straightforward deployment flow for developers who want to run their own gateway.</p></div>
+        <div class="steps">
+          <article class="step"><div class="step-number">01</div><h3>Deploy AuthWapp</h3><p>Clone the repository on your server, install it and generate your API key. A Dockerfile and a Compose file are included.</p></article>
+          <article class="step"><div class="step-number">02</div><h3>Connect WhatsApp</h3><p>Scan the QR code shown in the terminal with a dedicated WhatsApp number. You do it once: the session is saved and reconnects by itself.</p></article>
+          <article class="step"><div class="step-number">03</div><h3>Integrate your app</h3><p>Keep the API key on your backend and call the two endpoints. Your users install nothing: they receive an ordinary WhatsApp message.</p></article>
+        </div>
+        <div class="codeblock quickstart">
+<pre>git clone https://github.com/HI-techstore/AuthWapp.git
+cd AuthWapp
+npm install
+npm run setup   <span class="c"># creates .env and generates your API key</span>
+npm start       <span class="c"># prints the QR code to scan</span></pre>
+        </div>
+        <div class="warning"><span aria-hidden="true">⚠</span><div><strong>Important:</strong> WhatsApp Web automation libraries are unofficial and may be restricted or blocked by WhatsApp. This approach is not equivalent to the official WhatsApp Business Platform and should not be treated as guaranteed delivery for critical authentication. Review the project documentation and WhatsApp terms before production use.</div></div>
+      </div>
+    </section>
+
+    <section id="privacy" class="band">
+      <div class="wrap">
+        <div class="section-head"><div class="kicker">Privacy by default</div><h2>Your users' numbers stay with you.</h2><p>No provider in the middle keeping a copy of who signed up to your service, and no more data on your own disk than WhatsApp's encryption needs.</p></div>
+        <div class="grid-2">
+          <article class="feature"><h3>Codes never touch the disk</h3><p>A code lives in memory only, as a keyed hash, until it is used or expires. It is not returned by the API and it does not appear in the logs (except in DRY_RUN, which prints it instead of sending it).</p></article>
+          <article class="feature"><h3>Numbers are masked in logs</h3><p>Log lines show <code>+155******67</code>, never the full number. Rate-limit counters stay in memory and forget a number after a few hours.</p></article>
+          <article class="feature"><h3>Recipient records are pruned</h3><p>WhatsApp's encryption needs a small record per recipient. AuthWapp deletes it after seven days without a message, and keeps no per-message record at all.</p></article>
+          <article class="feature"><h3>Nothing phones home</h3><p>The only outside party is WhatsApp, which carries the message. No analytics, no telemetry, no hosted dashboard.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section id="deploy">
+      <div class="wrap">
+        <div class="section-head"><div class="kicker">Your infrastructure. Your choice.</div><h2>Open source. Self-hosted. Extensible.</h2><p>Inspect the code, adapt the integration to your stack, and contribute improvements back to the community.</p></div>
+        <div class="grid-3">
+          <article class="feature"><div class="feature-icon">⌘</div><h3>MIT licensed</h3><p>Use it, change it and ship it in your own products. The licence sits in the repository, next to the code.</p></article>
+          <article class="feature"><div class="feature-icon">◇</div><h3>Docker-ready</h3><p>A Dockerfile and a Compose file are included, for repeatable deployment across environments.</p></article>
+          <article class="feature"><div class="feature-icon">↗</div><h3>Small enough to read</h3><p>Plain Node.js, no framework and two direct dependencies. You can read the whole gateway before you trust it with your number.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta" id="github">
+      <div class="wrap">
+        <div class="cta-box">
+          <div class="kicker">Build in the open</div>
+          <h2>Make verification yours.</h2>
+          <p>Explore the source, follow development, report issues, and help shape a practical WhatsApp OTP gateway for developers.</p>
+          <div class="cta-actions">
+            <a class="btn btn-primary" href="https://github.com/HI-techstore/AuthWapp">View the GitHub repository <span aria-hidden="true">↗</span></a>
+            <a class="btn btn-quiet" href="documentation.html">Read the documentation</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <a class="brand brand-image footer-brand-image" href="#top" aria-label="AuthWapp home">
+        <img src="assets/authwapp-logo.png" width="150" height="49" alt="AuthWapp" loading="lazy">
+      </a>
+      <span>© <span id="year">2026</span> AuthWapp. Open source project. Not affiliated with WhatsApp or Meta.</span>
+      <div class="footer-links"><a href="#features">Features</a><a href="#api">API</a><a href="documentation.html">Docs</a><a href="https://github.com/HI-techstore/AuthWapp">GitHub</a></div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

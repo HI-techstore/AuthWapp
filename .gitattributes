@@ -1,0 +1,4 @@
+# Same line endings on every platform: a .env file or a Dockerfile checked out
+# with Windows line endings can misbehave once it reaches a Linux server.
+* text=auto eol=lf
+*.png binary

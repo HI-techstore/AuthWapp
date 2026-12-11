@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07110d">
+  <meta name="description" content="AuthWapp documentation: installation, linking a WhatsApp number, API reference, Laravel integration, configuration, security, privacy and deployment.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="AuthWapp documentation">
+  <meta property="og:description" content="Install the gateway, link a WhatsApp number, send and verify one-time passwords from your backend.">
+  <title>Documentation · AuthWapp</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+
+  <header>
+    <div class="wrap nav">
+      <a class="brand brand-image" href="index.html" aria-label="AuthWapp home">
+        <img src="assets/authwapp-logo.png" width="188" height="61" alt="AuthWapp — WhatsApp OTP Gateway">
+      </a>
+      <nav class="nav-links" id="navLinks" aria-label="Main">
+        <a href="index.html#features">Features</a><a href="index.html#api">API</a><a href="index.html#privacy">Privacy</a><a href="documentation.html" aria-current="page">Documentation</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn-quiet" href="index.html">Home</a>
+        <a class="btn btn-primary" href="https://github.com/HI-techstore/AuthWapp"><span><span class="hide-sm">View on </span>GitHub</span> <span aria-hidden="true">↗</span></a>
+        <button class="menu-btn" id="menuBtn" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="navLinks">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap doc-layout" id="content">
+    <aside class="doc-side">
+      <button class="toc-btn" id="tocBtn" type="button" aria-expanded="false" aria-controls="docNav">On this page</button>
+      <nav class="doc-nav" id="docNav" aria-label="Documentation">
+        <a href="#overview">Overview</a>
+        <a href="#quick-start">Quick start</a>
+        <a href="#session">The WhatsApp session</a>
+        <a href="#api">API reference</a>
+        <a class="sub" href="#api-send">Send a code</a>
+        <a class="sub" href="#api-verify">Verify a code</a>
+        <a class="sub" href="#api-session">Session</a>
+        <a class="sub" href="#api-health">Health</a>
+        <a class="sub" href="#api-errors">Errors</a>
+        <a href="#examples">Examples</a>
+        <a class="sub" href="#laravel">Laravel</a>
+        <a class="sub" href="#nodejs">Node.js</a>
+        <a class="sub" href="#python">Python</a>
+        <a href="#configuration">Configuration</a>
+        <a href="#security">Security</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#number">Keeping your number alive</a>
+        <a href="#docker">Docker</a>
+        <a href="#production">Production</a>
+        <a href="#troubleshooting">Troubleshooting</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+    </aside>
+
+    <article class="doc">
+      <h1>Documentation</h1>
+      <p class="lead">AuthWapp is a self-hosted gateway that sends one-time passwords through your own WhatsApp number and checks them for you. Your backend makes two HTTP calls; the gateway does the rest.</p>
+
+      <section id="overview">
+        <h2>Overview</h2>
+        <p>AuthWapp is a small server you run yourself. It is linked to one of your WhatsApp numbers, the way WhatsApp Web is, and it exposes an HTTP API that your backend calls to send a verification code and then to check what the user typed.</p>
+        <div class="codeblock" data-nocopy>
+<pre> Your backend                      AuthWapp (your server)                  WhatsApp
+ ------------                      ----------------------                  --------
+ POST /api/v1/otp/send     -----&gt;  generates a code
+   { phone, purpose }              sends it from your linked number -----&gt; user's phone
+                           &lt;-----  { ok: true, expires_in: 300 }
+
+ POST /api/v1/otp/verify   -----&gt;  checks the code (expiry, attempts)
+   { phone, code, purpose }
+                           &lt;-----  { ok: true, verified: true }</pre>
+        </div>
+        <p>The gateway generates, delivers and checks the code itself. Your application never sees it and has no table to add, no code to hash, no expiry to track.</p>
+        <ul>
+          <li><strong>Verification rules built in.</strong> Expiry, limited attempts, single use, and codes tied to a number and a purpose: a <code>login</code> code cannot confirm a <code>payment</code>.</li>
+          <li><strong>Sending limits built in.</strong> A resend cooldown, an hourly cap per number and global caps per minute and per day, so a bug or a leaked key cannot turn your number into a spam cannon.</li>
+          <li><strong>Honest delivery status.</strong> A send succeeds only once WhatsApp's server has accepted the message. Numbers without WhatsApp are reported as such.</li>
+          <li><strong>Small and auditable.</strong> Plain Node.js, no framework, two direct dependencies: the WhatsApp library and a QR code renderer.</li>
+        </ul>
+        <div class="warning"><span aria-hidden="true">⚠</span><div><strong>Unofficial by nature.</strong> AuthWapp talks to WhatsApp through <a href="https://github.com/WhiskeySockets/Baileys">Baileys</a>, an unofficial WhatsApp Web library. This is not the WhatsApp Business API and it is against WhatsApp's Terms of Service: the number you link can be restricted or banned at any time. Read <a href="#number">Keeping your number alive</a> before relying on it. AuthWapp is not affiliated with, endorsed by or connected to WhatsApp or Meta.</div></div>
+      </section>
+
+      <section id="quick-start">
+        <h2>Quick start</h2>
+        <p>You need <a href="https://nodejs.org">Node.js</a> 20.12 or newer, a machine that stays on, and a phone with WhatsApp. A dedicated number is strongly recommended.</p>
+        <div class="codeblock">
+<pre>git clone https://github.com/HI-techstore/AuthWapp.git
+cd AuthWapp
+npm install
+npm run setup   <span class="c"># creates .env and generates your API key</span>
+npm start</pre>
+        </div>
+        <p>A QR code appears in the terminal. On the phone, open <strong>WhatsApp &gt; Linked devices &gt; Link a device</strong> and scan it. Once the log says <code>Connected to WhatsApp</code>, try it from a second terminal:</p>
+        <div class="codeblock">
+<pre>npm run otp:send +15551234567            <span class="c"># your own number, in international format</span>
+npm run otp:verify +15551234567 123456   <span class="c"># the code you received</span></pre>
+        </div>
+        <p>That is all. The session is saved in <code>data/</code>, so the next start reconnects without a QR code.</p>
+
+        <h3 id="dry-run">Try it without WhatsApp</h3>
+        <p>Set <code>DRY_RUN=true</code> in <code>.env</code>: nothing is sent, the message is printed in the gateway's terminal instead. The whole API behaves normally, which is handy to build your integration first.</p>
+      </section>
+
+      <section id="session">
+        <h2>The WhatsApp session</h2>
+        <p>The gateway is a <em>linked device</em> of your WhatsApp account, like WhatsApp Web. You link it once, and that number becomes the sender of every code. The people who receive a code never scan or install anything: they get an ordinary WhatsApp message from your number.</p>
+
+        <h3 id="linking">Linking</h3>
+        <p>By default a QR code is printed in the terminal and saved as <code>data/qr.png</code>. It is renewed for about eight minutes; after that run <code>npm run session:restart</code> to get new ones.</p>
+        <p>If you cannot display a QR code (a remote server, a log viewer that mangles it), set <code>PAIRING_PHONE</code> to the number of the account. The gateway then prints an 8-character code to type on the phone under <strong>Linked devices &gt; Link a device &gt; Link with phone number instead</strong>.</p>
+
+        <h3 id="states">States</h3>
+        <p>Reported by <code>GET /api/v1/session</code> and by <code>npm run status</code>.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>State</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>linking</code></td><td>Waiting for you to scan the QR code or type the pairing code.</td></tr>
+              <tr><td><code>link_expired</code></td><td>Nobody linked in time. Run <code>npm run session:restart</code>.</td></tr>
+              <tr><td><code>connecting</code>, <code>reconnecting</code></td><td>Connection in progress. Reconnection is automatic, with backoff.</td></tr>
+              <tr><td><code>connected</code></td><td>Ready to send.</td></tr>
+              <tr><td><code>replaced</code></td><td>Another process uses the same session. Stop it, then restart.</td></tr>
+              <tr><td><code>banned</code></td><td>WhatsApp refuses the account (403). Check WhatsApp on the phone.</td></tr>
+              <tr><td><code>error</code></td><td>WhatsApp refuses the connection, usually because the library is outdated. See the logs.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="day-to-day">Day to day</h3>
+        <p><code>npm run status</code> shows the state, <code>npm run session:restart</code> reconnects, <code>npm run session:logout</code> unlinks the device and wipes the local session.</p>
+        <p>On the phone, the gateway is listed under <strong>Linked devices</strong> as a Chrome browser on Mac OS, which is the library's default identity. Removing it there unlinks the gateway. WhatsApp itself logs linked devices out when the phone stays offline for about two weeks: keep the phone alive.</p>
+      </section>
+
+      <section id="api">
+        <h2>API reference</h2>
+        <ul>
+          <li>Base URL: <code>http://127.0.0.1:3000</code> by default.</li>
+          <li>Every route except <code>/health</code> needs the header <code>Authorization: Bearer &lt;API key&gt;</code>.</li>
+          <li>Bodies and answers are JSON. Answers always carry <code>"ok": true</code> or <code>"ok": false</code>.</li>
+        </ul>
+
+        <h3 id="api-send"><span class="method">POST</span><code>/api/v1/otp/send</code></h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Required</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>phone</code></td><td>yes</td><td>International number: <code>+15551234567</code>, <code>0015551234567</code> or <code>15551234567</code>. Spaces, dots, dashes and parentheses are ignored.</td></tr>
+              <tr><td><code>purpose</code></td><td>no</td><td>What the code is for: <code>login</code>, <code>signup</code>, <code>payment</code>... 1 to 32 letters, digits, <code>-</code> or <code>_</code>. Defaults to <code>default</code>.</td></tr>
+              <tr><td><code>locale</code></td><td>no</td><td>Language of the message: <code>en</code> or <code>fr</code>. Defaults to <code>OTP_LOCALE</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="codeblock">
+<pre>curl -X POST http://127.0.0.1:3000/api/v1/otp/send \
+  -H "Authorization: Bearer $AUTHWAPP_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "phone": "+15551234567", "purpose": "login" }'</pre>
+        </div>
+        <div class="codeblock">
+<pre>{
+  "ok": true,
+  "phone": "+15551234567",
+  "purpose": "login",
+  "expires_in": 300,
+  "resend_in": 60,
+  "message_id": "3EB0A1B2C3D4E5F6"
+}</pre>
+        </div>
+        <p>The user receives:</p>
+        <blockquote>
+          <p><strong>123456</strong> is your Acme verification code.</p>
+          <p>It expires in 5 minutes. Do not share it with anyone.</p>
+        </blockquote>
+        <p>Asking again for the same number and purpose replaces the previous code. The wording is fixed on purpose: callers cannot send free text or links through the gateway.</p>
+
+        <h3 id="api-verify"><span class="method">POST</span><code>/api/v1/otp/verify</code></h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Required</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>phone</code></td><td>yes</td><td>The number the code was sent to.</td></tr>
+              <tr><td><code>code</code></td><td>yes</td><td>What the user typed. Send it as a string, so leading zeros survive.</td></tr>
+              <tr><td><code>purpose</code></td><td>no</td><td>Must match the one used to send.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="codeblock">
+<pre>{ "ok": true, "verified": true, "phone": "+15551234567", "purpose": "login" }</pre>
+        </div>
+        <p>A wrong code is an HTTP <strong>422</strong>, never a 200, so a caller that only looks at the status cannot take a failure for a pass:</p>
+        <div class="codeblock">
+<pre>{
+  "ok": false,
+  "error": "invalid_code",
+  "message": "Incorrect code.",
+  "verified": false,
+  "remaining_attempts": 4
+}</pre>
+        </div>
+        <p>A correct code works once. After <code>OTP_MAX_ATTEMPTS</code> wrong guesses the code is destroyed and a new one has to be requested.</p>
+
+        <h3 id="api-session"><span class="method">GET</span><code>/api/v1/session</code></h3>
+        <p>State of the gateway and of its WhatsApp session.</p>
+        <div class="codeblock">
+<pre>{
+  "ok": true,
+  "state": "connected",
+  "connected": true,
+  "since": "2026-01-15T09:30:00.000Z",
+  "number": "+15550001111",
+  "last_error": null,
+  "restriction": null,
+  "new_chat_quota": null,
+  "hint": null,
+  "dry_run": false,
+  "version": "0.1.0",
+  "uptime_seconds": 86400,
+  "pending_codes": 3,
+  "limits": { "sent_last_minute": 1, "sent_last_24h": 42, "max_per_minute": 20, "max_per_day": 500 }
+}</pre>
+        </div>
+        <p><code>restriction</code> and <code>new_chat_quota</code> report what WhatsApp says about the account, when it says anything. Watch them: they are the early signs of trouble.</p>
+
+        <h3 id="api-session-control"><span class="method">POST</span><code>/api/v1/session/restart</code> and <code>/api/v1/session/logout</code></h3>
+        <p><code>restart</code> reconnects, and offers a new QR code if the number is not linked. <code>logout</code> unlinks the device, wipes the local session and starts linking again. Both answer <code>{ "ok": true, "state": "..." }</code>.</p>
+
+        <h3 id="api-health"><span class="method">GET</span><code>/health</code></h3>
+        <p>No API key needed. <code>200 { "ok": true, "state": "connected" }</code> when codes can be sent, <code>503</code> otherwise. Made for uptime monitors.</p>
+
+        <h3 id="api-errors">Errors</h3>
+        <div class="codeblock">
+<pre>{
+  "ok": false,
+  "error": "rate_limited",
+  "message": "A code was just sent to this number.",
+  "limit": "resend_cooldown",
+  "retry_after": 42
+}</pre>
+        </div>
+        <p><code>error</code> is stable and meant for your code; <code>message</code> is for humans and may change.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>HTTP</th><th>error</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td>400</td><td><code>invalid_json</code>, <code>invalid_request</code></td><td>Malformed body, invalid <code>purpose</code>, missing <code>code</code>.</td></tr>
+              <tr><td>401</td><td><code>unauthorized</code></td><td>Missing or wrong API key.</td></tr>
+              <tr><td>404, 405, 413</td><td><code>not_found</code>, <code>method_not_allowed</code>, <code>payload_too_large</code></td><td></td></tr>
+              <tr><td>422</td><td><code>invalid_phone</code></td><td>Not a valid international number.</td></tr>
+              <tr><td>422</td><td><code>not_on_whatsapp</code></td><td>The number has no WhatsApp account.</td></tr>
+              <tr><td>422</td><td><code>invalid_code</code>, <code>code_expired</code>, <code>too_many_attempts</code></td><td>Verification failed (<code>verified: false</code>). <code>code_expired</code> also covers codes already used or never requested.</td></tr>
+              <tr><td>429</td><td><code>rate_limited</code></td><td><code>limit</code> says which one: <code>resend_cooldown</code>, <code>number_hourly_limit</code>, <code>minute_limit</code> or <code>daily_limit</code>. <code>retry_after</code> and the <code>Retry-After</code> header give the wait in seconds.</td></tr>
+              <tr><td>502</td><td><code>lookup_failed</code>, <code>send_failed</code>, <code>rejected</code>, <code>connection_lost</code></td><td>WhatsApp refused the message, or the connection dropped while sending.</td></tr>
+              <tr><td>503</td><td><code>not_connected</code></td><td>The gateway is not connected to WhatsApp. <code>state</code> and <code>message</code> say why.</td></tr>
+              <tr><td>503</td><td><code>account_restricted</code></td><td>WhatsApp currently prevents this account from messaging new contacts.</td></tr>
+              <tr><td>504</td><td><code>send_timeout</code></td><td>WhatsApp did not acknowledge the message in time.</td></tr>
+              <tr><td>500</td><td><code>internal_error</code></td><td>A bug. Please open an issue.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>When a send fails, no code is left valid. The attempt still counts against the limits, because the message may have left before the failure was noticed; only <code>not_connected</code> and <code>lookup_failed</code>, which come before anything is sent, do not count.</p>
+      </section>
+
+      <section id="examples">
+        <h2>Examples</h2>
+
+        <h3 id="laravel">Laravel</h3>
+        <p>A ready-made integration lives in <a href="https://github.com/HI-techstore/AuthWapp/tree/main/integrations/laravel"><code>integrations/laravel</code></a>: a client class, a controller with two JSON endpoints, throttled routes, a small verification page and an artisan command. Written for Laravel 9 to 12, with no Composer package and no migration.</p>
+        <ol>
+          <li>Copy its folders (<code>app</code>, <code>config</code>, <code>resources</code>, <code>routes</code>) into the root of your Laravel project. Every file is new, nothing is overwritten.</li>
+          <li>Add the gateway's address and key to your application's <code>.env</code>:
+            <div class="codeblock">
+<pre>AUTHWAPP_URL=http://127.0.0.1:3000
+AUTHWAPP_API_KEY=the-key-of-your-gateway
+<span class="c"># Optional: accept numbers typed the national way ("06 12 34 56 78")</span>
+AUTHWAPP_DEFAULT_COUNTRY_CODE=33</pre>
+            </div>
+          </li>
+          <li>Load the routes at the end of <code>routes/web.php</code> with <code>require __DIR__.'/authwapp.php';</code></li>
+          <li>Check that Laravel reaches the gateway: <code>php artisan config:clear</code>, then <code>php artisan authwapp:status</code>.</li>
+          <li>Open <code>/authwapp</code> in your browser and verify your own number.</li>
+        </ol>
+        <p>In your own code, type-hint the client anywhere Laravel resolves dependencies:</p>
+        <div class="codeblock">
+<pre>use App\Services\AuthWapp\AuthWappClient;
+use App\Services\AuthWapp\AuthWappException;
+
+public function sendLoginCode(Request $request, AuthWappClient $authwapp)
+{
+    $input = $request-&gt;validate(['phone' =&gt; ['required', 'string', 'max:32']]);
+
+    try {
+        $authwapp-&gt;send($input['phone'], 'login', app()-&gt;getLocale());
+    } catch (AuthWappException $e) {
+        <span class="c">// $e-&gt;errorCode: invalid_phone, not_on_whatsapp, rate_limited, not_connected, ...</span>
+        return back()-&gt;withErrors(['phone' =&gt; $e-&gt;isUserError() ? $e-&gt;getMessage() : 'Please try again later.']);
+    }
+
+    return back()-&gt;with('status', 'Code sent.');
+}
+
+public function checkLoginCode(Request $request, AuthWappClient $authwapp)
+{
+    $input = $request-&gt;validate([
+        'phone' =&gt; ['required', 'string', 'max:32'],
+        'code' =&gt; ['required', 'string', 'max:16'],
+    ]);
+
+    if (! $authwapp-&gt;verify($input['phone'], $input['code'], 'login')) {
+        return back()-&gt;withErrors(['code' =&gt; 'This code is incorrect or has expired.']);
+    }
+
+    <span class="c">// The person owns this number.</span>
+}</pre>
+        </div>
+        <p><code>verify()</code> returns <code>true</code> or <code>false</code>. It throws only when the check itself could not be made (gateway down, wrong key): an outage is never reported as a wrong code, and never as a pass. The <a href="https://github.com/HI-techstore/AuthWapp/blob/main/integrations/laravel/README.md">integration guide</a> covers the bundled controller, translations, testing with <code>Http::fake()</code> and what to do before going live.</p>
+        <p>Without the integration, the two calls look like this. Read the URL and the key through a config file, not <code>env()</code>, or they vanish once the configuration is cached.</p>
+        <div class="codeblock">
+<pre>use Illuminate\Support\Facades\Http;
+
+$authwapp = Http::baseUrl(config('authwapp.url'))
+    -&gt;withToken(config('authwapp.key'))
+    -&gt;acceptJson();
+
+<span class="c">// 1. Send</span>
+$authwapp-&gt;post('/api/v1/otp/send', ['phone' =&gt; $phone, 'purpose' =&gt; 'login'])-&gt;throw();
+
+<span class="c">// 2. Verify</span>
+$verified = $authwapp-&gt;post('/api/v1/otp/verify', [
+    'phone' =&gt; $phone,
+    'code' =&gt; (string) $request-&gt;input('code'),
+    'purpose' =&gt; 'login',
+])-&gt;json('verified') === true;</pre>
+        </div>
+
+        <h3 id="nodejs">Node.js</h3>
+        <div class="codeblock">
+<pre>const api = 'http://127.0.0.1:3000/api/v1'
+const headers = {
+  Authorization: `Bearer ${process.env.AUTHWAPP_API_KEY}`,
+  'Content-Type': 'application/json',
+}
+
+const sent = await fetch(`${api}/otp/send`, {
+  method: 'POST',
+  headers,
+  body: JSON.stringify({ phone: '+15551234567', purpose: 'login' }),
+})
+if (!sent.ok) throw new Error((await sent.json()).error)
+
+const check = await fetch(`${api}/otp/verify`, {
+  method: 'POST',
+  headers,
+  body: JSON.stringify({ phone: '+15551234567', code: '123456', purpose: 'login' }),
+})
+const verified = check.ok &amp;&amp; (await check.json()).verified === true</pre>
+        </div>
+
+        <h3 id="python">Python</h3>
+        <div class="codeblock">
+<pre>import os
+import requests
+
+API = "http://127.0.0.1:3000/api/v1"
+HEADERS = {"Authorization": f"Bearer {os.environ['AUTHWAPP_API_KEY']}"}
+
+sent = requests.post(f"{API}/otp/send", headers=HEADERS, timeout=25,
+                     json={"phone": "+15551234567", "purpose": "login"})
+sent.raise_for_status()
+
+check = requests.post(f"{API}/otp/verify", headers=HEADERS, timeout=10,
+                      json={"phone": "+15551234567", "code": "123456", "purpose": "login"})
+verified = check.status_code == 200 and check.json().get("verified") is True</pre>
+        </div>
+
+        <h3 id="curl">cURL</h3>
+        <div class="codeblock">
+<pre>curl -X POST http://127.0.0.1:3000/api/v1/otp/verify \
+  -H "Authorization: Bearer $AUTHWAPP_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "phone": "+15551234567", "code": "123456", "purpose": "login" }'</pre>
+        </div>
+      </section>
+
+      <section id="configuration">
+        <h2>Configuration</h2>
+        <p>Everything is set in <code>.env</code>; <a href="https://github.com/HI-techstore/AuthWapp/blob/main/.env.example"><code>.env.example</code></a> lists every variable. Environment variables win over the file.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Variable</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>AUTHWAPP_API_KEY</code></td><td><em>required</em></td><td>At least 32 characters; <code>npm run setup</code> generates one. Several comma-separated keys can be active at once, to rotate a key without downtime.</td></tr>
+              <tr><td><code>HOST</code></td><td><code>127.0.0.1</code></td><td>Listening address. The default is reachable from the same machine only.</td></tr>
+              <tr><td><code>PORT</code></td><td><code>3000</code></td><td></td></tr>
+              <tr><td><code>APP_NAME</code></td><td><em>empty</em></td><td>Shown in the message: "123456 is your <strong>Acme</strong> verification code."</td></tr>
+              <tr><td><code>OTP_LOCALE</code></td><td><code>en</code></td><td>Default message language: <code>en</code> or <code>fr</code>.</td></tr>
+              <tr><td><code>OTP_LENGTH</code></td><td><code>6</code></td><td>Digits in a code (4 to 10).</td></tr>
+              <tr><td><code>OTP_TTL_SECONDS</code></td><td><code>300</code></td><td>How long a code stays valid.</td></tr>
+              <tr><td><code>OTP_MAX_ATTEMPTS</code></td><td><code>5</code></td><td>Wrong guesses allowed before the code is destroyed.</td></tr>
+              <tr><td><code>OTP_RESEND_COOLDOWN_SECONDS</code></td><td><code>60</code></td><td>Minimum delay between two codes to the same number. <code>0</code> disables it.</td></tr>
+              <tr><td><code>OTP_MAX_PER_NUMBER_PER_HOUR</code></td><td><code>5</code></td><td>Codes one number may receive per hour. <code>0</code> disables it.</td></tr>
+              <tr><td><code>MAX_PER_MINUTE</code></td><td><code>20</code></td><td>Global cap. <code>0</code> disables it.</td></tr>
+              <tr><td><code>MAX_PER_DAY</code></td><td><code>500</code></td><td>Global cap. <code>0</code> disables it.</td></tr>
+              <tr><td><code>RECIPIENT_RETENTION_HOURS</code></td><td><code>168</code></td><td>Encryption records of a recipient are deleted once unused for this long (see <a href="#privacy">Privacy</a>). <code>0</code> keeps them forever.</td></tr>
+              <tr><td><code>PAIRING_PHONE</code></td><td><em>empty</em></td><td>The gateway's WhatsApp number. When set, linking uses an 8-character code typed on the phone instead of a QR code.</td></tr>
+              <tr><td><code>DRY_RUN</code></td><td><code>false</code></td><td><code>true</code>: print messages instead of sending them.</td></tr>
+              <tr><td><code>LOG_LEVEL</code></td><td><code>info</code></td><td><code>debug</code>, <code>info</code>, <code>warn</code> or <code>error</code>.</td></tr>
+              <tr><td><code>DATA_DIR</code></td><td><code>data</code></td><td>Where the WhatsApp session is stored.</td></tr>
+              <tr><td><code>SEND_TIMEOUT_MS</code></td><td><code>15000</code></td><td>How long to wait for WhatsApp's acknowledgement.</td></tr>
+              <tr><td><code>MIN_SEND_GAP_MS</code></td><td><code>1000</code></td><td>Minimum pause between two messages (a random extra is added), so the number never sends in bursts.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="security">
+        <h2>Security</h2>
+        <ul>
+          <li><strong>The API key is a password.</strong> Keep it in <code>.env</code>, never in a repository, never in a browser or a mobile app. Call the gateway from your backend only.</li>
+          <li><strong>Keep the gateway private.</strong> It listens on <code>127.0.0.1</code> by default. If your application runs on another machine, put the gateway behind a reverse proxy with HTTPS and restrict who can reach it (firewall, private network, IP allowlist). It speaks plain HTTP on purpose and sends no CORS headers.</li>
+          <li><strong>Protect <code>data/</code>.</strong> Whoever copies that folder can act as a linked device of your WhatsApp account: read its incoming messages and send from it. Restrict its permissions, keep it out of backups you do not control, and unlink the device from the phone if it ever leaks.</li>
+          <li><strong>Link the number yourself, right away.</strong> Whoever scans the QR code (or types the pairing code) first becomes the sender, and the sender's phone shows every code that is sent. Keep the terminal, the logs and <code>data/qr.png</code> to yourself while linking.</li>
+          <li><strong>The limits are per number as written.</strong> The gateway cannot see your visitors: limit requests per visitor in your own application, and treat a code as proof of a phone number, not as the only barrier in front of an account. With the defaults a number gets at most 25 guesses per hour. Behind a proxy, forward <code>/api/</code> only, or <code>/health</code> tells anyone whether your codes are going out.</li>
+          <li><strong>Rate-limit your own form.</strong> A public page that sends WhatsApp messages to any number is what spammers look for. The gateway's caps are the last line of defence, not the first: add throttling and, for anonymous visitors, a CAPTCHA in your application.</li>
+          <li><strong>Rotate keys without downtime.</strong> Put both keys in <code>AUTHWAPP_API_KEY=new,old</code>, switch your application to the new one, then remove the old one.</li>
+          <li>Keys are compared in constant time. Codes are generated with the operating system's CSPRNG.</li>
+        </ul>
+      </section>
+
+      <section id="privacy">
+        <h2>Privacy: what is stored, and where</h2>
+        <p>No third party is involved: the gateway talks to WhatsApp and to nothing else. WhatsApp receives the message, and before it a lookup of the number, including for numbers that turn out not to have an account.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>What</th><th>Where</th><th>For how long</th></tr></thead>
+            <tbody>
+              <tr><td>Verification codes</td><td>Memory only, as a keyed hash</td><td>Until used, expired, or the gateway restarts</td></tr>
+              <tr><td>Sent messages (the library's resend cache)</td><td>Memory only</td><td>5 minutes</td></tr>
+              <tr><td>Recipient numbers (rate limits, lookup cache)</td><td>Memory only</td><td>A few hours</td></tr>
+              <tr><td>Your WhatsApp session keys</td><td><code>data/auth</code></td><td>Until you log out</td></tr>
+              <tr><td>Encryption records of recipients</td><td><code>data/auth</code></td><td><code>RECIPIENT_RETENTION_HOURS</code> after they were last written</td></tr>
+              <tr><td>Contact tokens of recipients</td><td><code>data/auth</code></td><td>Four weeks (longer if <code>RECIPIENT_RETENTION_HOURS</code> is longer)</td></tr>
+              <tr><td>Logs</td><td>Wherever you send stdout</td><td>Numbers are masked (<code>+155******67</code>), codes never appear</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Two things are worth knowing.</p>
+        <p>WhatsApp's end-to-end encryption needs a session per recipient device, and the library stores it on disk under a name that contains the recipient's identifier. That is why AuthWapp deletes those records after <code>RECIPIENT_RETENTION_HOURS</code>. The library would also keep one record per message, forever: AuthWapp never lets those reach the disk. One other record per recipient, the contact token WhatsApp hands out, is deleted after four weeks. Records are pruned while the gateway is connected, about once an hour.</p>
+        <p>When a device is linked, WhatsApp pushes it a short initial sync of the account (recent chats, contact identifiers). The library needs part of it to work reliably. AuthWapp registers no handler for it, or for incoming messages: the gateway reads, logs and stores none of it. The library itself keeps the identifier mappings it finds there (which number goes with which WhatsApp identifier, for the account's contacts) in <code>data/auth</code>, where they follow the retention rule above. On a number with a chat history that is several hundred small files; with a dedicated number there is nothing to sync in the first place.</p>
+        <div class="warning"><span aria-hidden="true">⚠</span><div>In <code>DRY_RUN</code> mode the full message, code included, is printed in the logs. It is a development mode: do not leave it on.</div></div>
+      </section>
+
+      <section id="number">
+        <h2>Keeping your number alive</h2>
+        <p>AuthWapp automates a normal WhatsApp account. WhatsApp does not allow that, and it limits accounts that message many people who never wrote to them first, which is exactly what sending codes looks like. Nobody outside WhatsApp knows the exact thresholds. What helps:</p>
+        <ul>
+          <li><strong>Use a dedicated number</strong>, not your personal one, and not a number your business cannot afford to lose.</li>
+          <li><strong>Prefer an account with some history</strong> over a SIM activated the same day.</li>
+          <li><strong>Stay low-volume and predictable.</strong> The defaults (20 per minute, 500 per day, one message per second at most) are ceilings, not targets. A new number should start far below them.</li>
+          <li><strong>Only message people who just asked for a code.</strong> Never reuse the number for marketing.</li>
+          <li><strong>Keep the phone connected</strong>, and open WhatsApp on it regularly.</li>
+          <li><strong>Watch <code>restriction</code> and <code>new_chat_quota</code></strong> in <code>GET /api/v1/session</code>, and the <code>account_restricted</code> error.</li>
+          <li><strong>Have a fallback</strong> (email, SMS) for the day the number is restricted. For anything critical, the official WhatsApp Business Platform is the supported route.</li>
+        </ul>
+      </section>
+
+      <section id="docker">
+        <h2>Docker</h2>
+        <div class="codeblock">
+<pre>cp .env.example .env        <span class="c"># then set AUTHWAPP_API_KEY, for instance with: openssl rand -hex 32</span>
+docker compose up -d --build
+docker compose logs -f authwapp   <span class="c"># scan the QR code printed here</span></pre>
+        </div>
+        <p>The session lives in the <code>authwapp-data</code> volume, and the API is published on <code>127.0.0.1:3000</code> only. If the QR code does not render in your log viewer, set <code>PAIRING_PHONE</code> in <code>.env</code>, or copy the image out of the project folder with <code>docker compose cp authwapp:/app/data/qr.png /tmp/qr.png</code></p>
+        <p>If your application runs in Docker too, put both on the same Compose network, call <code>http://authwapp:3000</code> and remove the <code>ports:</code> entry. Never publish the port on every interface: ports published by Docker are not filtered by <code>ufw</code> or <code>firewalld</code>.</p>
+        <p>The command-line tools work inside the container:</p>
+        <div class="codeblock">
+<pre>docker compose exec authwapp node scripts/cli.js status</pre>
+        </div>
+      </section>
+
+      <section id="production">
+        <h2>Running it in production</h2>
+        <p>The gateway is a long-running process: it needs a machine that stays on, and a small VPS is enough. It does not run on shared PHP hosting. It can sit on a different server than your application, as long as the link between them is private or goes through HTTPS.</p>
+        <p>Use a process manager so it restarts after a crash or a reboot. With systemd:</p>
+        <div class="codeblock">
+<pre><span class="c"># /etc/systemd/system/authwapp.service</span>
+[Unit]
+Description=AuthWapp gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=authwapp
+WorkingDirectory=/opt/authwapp
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target</pre>
+        </div>
+        <p>Create the <code>authwapp</code> user for this service alone. Let it read the installation but write only to its data folder, so that a bug cannot rewrite the code:</p>
+        <div class="codeblock"><pre>chown -R root:authwapp /opt/authwapp &amp;&amp; chmod -R g-w,o-rwx /opt/authwapp
+chown -R authwapp: /opt/authwapp/data &amp;&amp; chmod 700 /opt/authwapp/data</pre></div>
+        <p>Run <strong>one</strong> instance per WhatsApp number. Two processes on the same <code>data/</code> folder kick each other out (<code>replaced</code>). Codes and counters live in memory, so a restart invalidates pending codes: users simply ask for a new one.</p>
+
+        <h3 id="updating">Updating</h3>
+        <p>WhatsApp changes its protocol from time to time, and an outdated library stops connecting (<code>error</code> state). Baileys is pinned to an exact version on purpose. To update it, check the <a href="https://github.com/WhiskeySockets/Baileys/releases">release notes</a>, run <code>npm install baileys@&lt;version&gt; --save-exact</code>, then <code>npm test</code>. Install it from the <code>baileys</code> package only: look-alike packages on npm have shipped malware.</p>
+      </section>
+
+      <section id="troubleshooting">
+        <h2>Troubleshooting</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Symptom</th><th>What to do</th></tr></thead>
+            <tbody>
+              <tr><td><code>Invalid configuration</code> at start</td><td>The message lists every problem. Usually a missing <code>.env</code>: run <code>npm run setup</code>.</td></tr>
+              <tr><td><code>Port 3000 is already in use</code></td><td>Another gateway (or program) is running. Change <code>PORT</code> or stop it.</td></tr>
+              <tr><td>The QR code is unreadable in the terminal</td><td>Open <code>data/qr.png</code>, or use <code>PAIRING_PHONE</code>.</td></tr>
+              <tr><td><code>link_expired</code></td><td>Nobody linked in time: <code>npm run session:restart</code>.</td></tr>
+              <tr><td><code>[baileys] stream errored out</code> or <code>app-state sync key is missing</code> right after linking</td><td>Nothing to do. WhatsApp restarts the connection once when a device is linked, and the phone hands over some keys a moment later.</td></tr>
+              <tr><td><code>401 unauthorized</code> from your app</td><td>The key your app sends is not the gateway's <code>AUTHWAPP_API_KEY</code>.</td></tr>
+              <tr><td><code>not_connected</code></td><td>Run <code>npm run status</code> and read <code>hint</code>.</td></tr>
+              <tr><td>Stuck in <code>reconnecting</code></td><td>Check the server's network. If <code>last_error</code> keeps repeating, run <code>npm run session:logout</code> and link again.</td></tr>
+              <tr><td><code>not_on_whatsapp</code> for a number that has WhatsApp</td><td>Check the country code. The gateway accepts international numbers only.</td></tr>
+              <tr><td><code>account_restricted</code>, or state <code>banned</code></td><td>WhatsApp is limiting the account. See <a href="#number">Keeping your number alive</a>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p><code>LOG_LEVEL=debug</code> also prints what the WhatsApp library reports, recipients' identifiers included: use it to diagnose a problem, not as a permanent setting.</p>
+      </section>
+
+      <section id="faq">
+        <h2>FAQ</h2>
+        <details>
+          <summary>Do the people who receive a code have to scan a QR code?</summary>
+          <p>No. Only you link the gateway to your own number, once. The people you verify receive an ordinary WhatsApp message from that number and type the code on your site. They install nothing and scan nothing.</p>
+        </details>
+        <details>
+          <summary>Is it really free?</summary>
+          <p>The software is free and open source, and no per-message fee is charged for messages sent this way. You pay for the machine it runs on and for the phone number. The real cost is the risk described in <a href="#number">Keeping your number alive</a>: this is not an official channel, and WhatsApp can restrict the number.</p>
+        </details>
+        <details>
+          <summary>Can I send my own text, links or marketing messages?</summary>
+          <p>No, and that is deliberate. The gateway only sends its fixed verification message, in English or French, with your <code>APP_NAME</code> in it. A leaked API key therefore cannot be used to send arbitrary content from your number.</p>
+        </details>
+        <details>
+          <summary>What happens to pending codes when the gateway restarts?</summary>
+          <p>They are gone: codes and counters live in memory only. Users ask for a new code.</p>
+        </details>
+        <details>
+          <summary>Can I run several gateways on the same number?</summary>
+          <p>Not on the same <code>data/</code> folder: two processes sharing a session kick each other out. Run one instance per WhatsApp number.</p>
+        </details>
+        <details>
+          <summary>Does it work on shared PHP hosting?</summary>
+          <p>No. The gateway is a long-running Node.js process, so it needs a VPS or any machine that stays on. It can live on a different server than your website, as long as the link between the two is private or goes through HTTPS.</p>
+        </details>
+        <details>
+          <summary>Which numbers can receive a code?</summary>
+          <p>Any number that has a WhatsApp account, written in international format. A number without WhatsApp gets the <code>not_on_whatsapp</code> error, so you can fall back to another channel.</p>
+        </details>
+      </section>
+
+      <div class="doc-foot">
+        <p>AuthWapp is released under the <a href="https://github.com/HI-techstore/AuthWapp/blob/main/LICENSE">MIT licence</a>. It is provided as is, without warranty: you are responsible for how you use it and for complying with WhatsApp's terms and with the law that applies to you.</p>
+        <p>WhatsApp is a trademark of WhatsApp LLC. This project is independent and is not affiliated with, endorsed by or connected to WhatsApp or Meta.</p>
+      </div>
+    </article>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <a class="brand brand-image footer-brand-image" href="index.html" aria-label="AuthWapp home">
+        <img src="assets/authwapp-logo.png" width="150" height="49" alt="AuthWapp" loading="lazy">
+      </a>
+      <span>© <span id="year">2026</span> AuthWapp. Open source project. Not affiliated with WhatsApp or Meta.</span>
+      <div class="footer-links"><a href="index.html">Home</a><a href="#api">API</a><a href="#faq">FAQ</a><a href="https://github.com/HI-techstore/AuthWapp">GitHub</a></div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

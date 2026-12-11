@@ -1,0 +1,16 @@
+# Secrets and the WhatsApp session never go into an image.
+.env
+.env.*
+data/
+
+node_modules/
+.git/
+.github/
+docs/
+integrations/
+test/
+*.md
+*.log
+Dockerfile
+docker-compose.yml
+.dockerignore

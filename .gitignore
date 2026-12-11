@@ -1,0 +1,19 @@
+node_modules/
+
+# API key of the gateway
+.env
+.env.*
+!.env.example
+
+# WhatsApp session (as sensitive as the account password) and linking QR code
+data/
+
+# Logs and OS / editor leftovers
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# A QR code copied out of the container while linking
+qr.png
