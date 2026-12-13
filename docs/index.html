@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#07110d">
-  <meta name="description" content="AuthWapp is a self-hosted WhatsApp OTP gateway for developers. Link a WhatsApp number, send and verify one-time passwords with two API calls, and keep everything on your own server.">
+  <meta name="description" content="AuthWapp is a self-hosted WhatsApp OTP gateway for developers. Send codes from a linked WhatsApp number, or let users send one to your official WhatsApp Business number, free either way, with two API calls.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="AuthWapp — WhatsApp OTP Gateway">
-  <meta property="og:description" content="Self-hosted WhatsApp OTP gateway. Send and verify one-time passwords through your own WhatsApp number, with two API calls.">
+  <meta property="og:description" content="Self-hosted WhatsApp OTP gateway. Verify phone numbers through your own WhatsApp number or Meta's official Business Platform, with two API calls.">
   <title>AuthWapp — WhatsApp OTP Gateway</title>
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -39,7 +39,7 @@
         <div>
           <div class="eyebrow"><i class="pulse"></i> WhatsApp OTP Gateway</div>
           <h1>Verification,<br><span class="accent">on your terms.</span></h1>
-          <p class="hero-copy">A developer-first gateway for sending and verifying one-time passwords through WhatsApp. Link your number once, call two endpoints, and run the service on infrastructure you control.</p>
+          <p class="hero-copy">A developer-first gateway for verifying phone numbers through WhatsApp. Send codes from a linked number, or let users send one to your official WhatsApp Business number: free either way, two endpoints, on infrastructure you control.</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="https://github.com/HI-techstore/AuthWapp">⌘ &nbsp; Explore on GitHub</a>
             <a class="btn btn-quiet" href="#how">See how it works <span aria-hidden="true">↓</span></a>
@@ -48,6 +48,7 @@
             <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Self-hosted</span>
             <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> REST API</span>
             <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Open source</span>
+            <span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg> Official API mode</span>
           </div>
         </div>
 
@@ -76,6 +77,16 @@
         <strong>BUILT FOR DEVELOPERS</strong><span>REST-first integration</span><span>Docker-friendly</span><span>Bring your own server</span><span>No per-message fees</span>
       </div>
     </div>
+
+    <section id="modes" class="band">
+      <div class="wrap">
+        <div class="section-head"><div class="kicker">Two modes</div><h2>Start free, go official when you are ready.</h2><p>Both modes share the same API key, limits and Laravel integration, and can run side by side.</p></div>
+        <div class="grid-2">
+          <article class="feature"><h3>Linked device</h3><p>AuthWapp sends the code from your own WhatsApp number, linked like WhatsApp Web. Free and quick to set up, but it relies on an unofficial library: the number can be restricted, so use a spare one.</p></article>
+          <article class="feature"><h3>Official mode</h3><p>The user sends a short code to your WhatsApp Business number, and Meta's signed webhook confirms who sent it. Runs on Meta's WhatsApp Business Platform, with no message started by your business. <a href="documentation.html#official">How to set it up</a></p></article>
+        </div>
+      </div>
+    </section>
 
     <section id="features">
       <div class="wrap">

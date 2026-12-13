@@ -4,9 +4,19 @@
 
 # AuthWapp
 
-**Self-hosted WhatsApp OTP gateway.** Send and verify one-time passwords through your own
-WhatsApp number, from any backend, with two HTTP calls. No per-message fees, no third party
-holding your users' phone numbers.
+**Self-hosted WhatsApp OTP gateway.** Verify your users' phone numbers through WhatsApp, from
+any backend, with two HTTP calls. No per-message fees, no third party holding your users' phone
+numbers. Two modes, which can run side by side:
+
+| | Linked device | Official mode |
+|---|---|---|
+| How it works | AuthWapp sends the code from your own WhatsApp number | The user sends a code to your WhatsApp Business number, and Meta's webhook confirms it |
+| Runs on | An unofficial WhatsApp Web library | Meta's official WhatsApp Business Platform |
+| Cost | Free | Free: your business never starts the conversation ([check Meta's pricing](https://developers.facebook.com/docs/whatsapp/pricing)) |
+| Ban risk | Yes: against WhatsApp's terms | None from unofficial access |
+| You need | A spare WhatsApp number | A Meta app, a business number, a public HTTPS address |
+
+Linked-device mode:
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/v1/otp/send \
@@ -15,8 +25,10 @@ curl -X POST http://127.0.0.1:3000/api/v1/otp/send \
   -d '{ "phone": "+15551234567", "purpose": "login" }'
 ```
 
+Official mode: see [Official mode](#official-mode-whatsapp-business-platform).
+
 > [!WARNING]
-> AuthWapp talks to WhatsApp through [Baileys](https://github.com/WhiskeySockets/Baileys), an
+> The linked-device mode talks to WhatsApp through [Baileys](https://github.com/WhiskeySockets/Baileys), an
 > unofficial WhatsApp Web library. This is not the WhatsApp Business API and it is against
 > WhatsApp's Terms of Service: the number you link can be restricted or banned at any time.
 > Read [Keeping your number alive](#keeping-your-number-alive) before relying on it, or use the
@@ -52,6 +64,18 @@ curl -X POST http://127.0.0.1:3000/api/v1/otp/send \
  POST /api/v1/otp/verify  ─────▶  checks the code (expiry, attempts)
    { phone, code, purpose }
                           ◀─────  { ok: true, verified: true }
+```
+
+In the official mode, the direction is reversed:
+
+```
+ Your backend                     AuthWapp (your server)                 WhatsApp
+ ────────────                     ──────────────────────                 ────────
+ POST /api/v1/inbound/start ───▶  creates a code (AW-7K3F9Q)
+                          ◀─────  { id, code, whatsapp_url }
+ shows the code and a link  ────────────────────────────────────────▶ user sends it
+                                  webhook from Meta, signed  ◀──────── to your number
+ POST /api/v1/inbound/status ──▶  { verified: true, phone: "+33612345678" }
 ```
 
 The gateway generates, delivers and checks the code itself. Your application never sees it and
