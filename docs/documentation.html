@@ -53,6 +53,7 @@
         <a href="#security">Security</a>
         <a href="#privacy">Privacy</a>
         <a href="#number">Keeping your number alive</a>
+        <a href="#official">Official mode</a>
         <a href="#docker">Docker</a>
         <a href="#production">Production</a>
         <a href="#troubleshooting">Troubleshooting</a>
@@ -85,7 +86,7 @@
           <li><strong>Honest delivery status.</strong> A send succeeds only once WhatsApp's server has accepted the message. Numbers without WhatsApp are reported as such.</li>
           <li><strong>Small and auditable.</strong> Plain Node.js, no framework, two direct dependencies: the WhatsApp library and a QR code renderer.</li>
         </ul>
-        <div class="warning"><span aria-hidden="true">⚠</span><div><strong>Unofficial by nature.</strong> AuthWapp talks to WhatsApp through <a href="https://github.com/WhiskeySockets/Baileys">Baileys</a>, an unofficial WhatsApp Web library. This is not the WhatsApp Business API and it is against WhatsApp's Terms of Service: the number you link can be restricted or banned at any time. Read <a href="#number">Keeping your number alive</a> before relying on it. AuthWapp is not affiliated with, endorsed by or connected to WhatsApp or Meta.</div></div>
+        <div class="warning"><span aria-hidden="true">⚠</span><div><strong>Unofficial by nature.</strong> AuthWapp talks to WhatsApp through <a href="https://github.com/WhiskeySockets/Baileys">Baileys</a>, an unofficial WhatsApp Web library. This is not the WhatsApp Business API and it is against WhatsApp's Terms of Service: the number you link can be restricted or banned at any time. Read <a href="#number">Keeping your number alive</a> before relying on it, or use the <a href="#official">official mode</a>, which runs on Meta's WhatsApp Business Platform and stays free. AuthWapp is not affiliated with, endorsed by or connected to WhatsApp or Meta.</div></div>
       </section>
 
       <section id="quick-start">
@@ -409,6 +410,10 @@ verified = check.status_code == 200 and check.json().get("verified") is True</pr
               <tr><td><code>MAX_PER_MINUTE</code></td><td><code>20</code></td><td>Global cap. <code>0</code> disables it.</td></tr>
               <tr><td><code>MAX_PER_DAY</code></td><td><code>500</code></td><td>Global cap. <code>0</code> disables it.</td></tr>
               <tr><td><code>RECIPIENT_RETENTION_HOURS</code></td><td><code>168</code></td><td>Encryption records of a recipient are deleted once unused for this long (see <a href="#privacy">Privacy</a>). <code>0</code> keeps them forever.</td></tr>
+              <tr><td><code>LINKED_DEVICE</code></td><td><code>true</code></td><td><code>false</code>: link no WhatsApp device, run the <a href="#official">official mode</a> only.</td></tr>
+              <tr><td><code>WHATSAPP_BUSINESS_NUMBER</code>, <code>META_VERIFY_TOKEN</code>, <code>META_APP_SECRET</code></td><td><em>empty</em></td><td>Turn the official mode on; all three together.</td></tr>
+              <tr><td><code>META_PHONE_NUMBER_ID</code>, <code>META_ACCESS_TOKEN</code></td><td><em>empty</em></td><td>Optional, both or neither: answer "your number is verified" on WhatsApp.</td></tr>
+              <tr><td><code>INBOUND_TTL_SECONDS</code></td><td><code>600</code></td><td>How long a visitor has to send the code (official mode).</td></tr>
               <tr><td><code>PAIRING_PHONE</code></td><td><em>empty</em></td><td>The gateway's WhatsApp number. When set, linking uses an 8-character code typed on the phone instead of a QR code.</td></tr>
               <tr><td><code>DRY_RUN</code></td><td><code>false</code></td><td><code>true</code>: print messages instead of sending them.</td></tr>
               <tr><td><code>LOG_LEVEL</code></td><td><code>info</code></td><td><code>debug</code>, <code>info</code>, <code>warn</code> or <code>error</code>.</td></tr>
@@ -468,6 +473,55 @@ verified = check.status_code == 200 and check.json().get("verified") is True</pr
           <li><strong>Keep the phone connected</strong>, and open WhatsApp on it regularly.</li>
           <li><strong>Watch <code>restriction</code> and <code>new_chat_quota</code></strong> in <code>GET /api/v1/session</code>, and the <code>account_restricted</code> error.</li>
           <li><strong>Have a fallback</strong> (email, SMS) for the day the number is restricted. For anything critical, the official WhatsApp Business Platform is the supported route.</li>
+        </ul>
+      </section>
+
+      <section id="official">
+        <h2>Official mode (WhatsApp Business Platform)</h2>
+        <p>The linked-device mode is free but unofficial. AuthWapp has a second mode that runs on Meta's official <a href="https://developers.facebook.com/docs/whatsapp/cloud-api">WhatsApp Business Platform</a> and stays free for you, because it reverses the direction of the message: the visitor sends the code to you.</p>
+        <ol>
+          <li>Your site calls <code>POST /api/v1/inbound/start</code> and shows the code it returns, with a button to <code>whatsapp_url</code>.</li>
+          <li>The visitor taps it: WhatsApp opens on a ready-made message containing the code, and they press send.</li>
+          <li>Meta forwards the message to the gateway's webhook. WhatsApp itself vouches for the sender's number, so that number is verified. If you set it up, the gateway answers "your number is verified" in the chat.</li>
+          <li>Your site polls <code>POST /api/v1/inbound/status</code> until it says <code>verified</code>, with the number.</li>
+        </ol>
+        <p>Your business never starts a conversation, so it sends no paid template message. Receiving messages is free, and so is a reply within 24 hours of the visitor's message under Meta's pricing at the time of writing: check the <a href="https://developers.facebook.com/docs/whatsapp/pricing">current pricing</a> for your countries before relying on it.</p>
+        <p>Both modes can run side by side. <code>LINKED_DEVICE=false</code> runs the official mode alone: nothing is linked, and the unofficial library is never used.</p>
+        <h3 id="official-setup">Setting it up</h3>
+        <ol>
+          <li>On <a href="https://developers.facebook.com">developers.facebook.com</a>, create an app of type Business and add the WhatsApp product. Add a phone number that is <strong>not</strong> used in the WhatsApp app (a number cannot be in both).</li>
+          <li>Fill in <code>.env</code>:</li>
+        </ol>
+        <div class="codeblock"><pre>WHATSAPP_BUSINESS_NUMBER=+15551234567   <span class="c"># the number visitors will write to</span>
+META_VERIFY_TOKEN=                      <span class="c"># a random string of your choice, 16+ characters</span>
+META_APP_SECRET=                        <span class="c"># App settings &gt; Basic &gt; App secret</span>
+<span class="c"># Optional, for the "your number is verified" answer:</span>
+META_PHONE_NUMBER_ID=                   <span class="c"># WhatsApp &gt; API Setup</span>
+META_ACCESS_TOKEN=                      <span class="c"># a permanent token of a system user</span></pre></div>
+        <ol start="3">
+          <li>Make <code>https://your-domain/webhooks/whatsapp</code> reach the gateway. Forward <strong>this path only</strong> from the internet; <code>/api/</code> stays reachable from your application alone.</li>
+          <li>In the Meta app, under WhatsApp &gt; Configuration, set that URL as the callback URL, the value of <code>META_VERIFY_TOKEN</code> as the verify token, and subscribe to the <code>messages</code> field.</li>
+        </ol>
+        <h3 id="official-api">API</h3>
+        <p><code>POST /api/v1/inbound/start</code> with <code>{ "purpose": "signup", "phone": "+33612345678", "locale": "fr" }</code> (all optional) answers:</p>
+        <div class="codeblock"><pre>{
+  "ok": true,
+  "id": "4f1c0b7e9a2d4c6f8e1a3b5c7d9e0f12",
+  "code": "AW-7K3F9Q",
+  "text": "Hello Acme, here is my verification code: AW-7K3F9Q",
+  "whatsapp_url": "https://wa.me/15551234567?text=Hello%20Acme%2C%20here%20is%20my%20verification%20code%3A%20AW-7K3F9Q",
+  "business_number": "+15551234567",
+  "purpose": "signup",
+  "expires_in": 600
+}</pre></div>
+        <p>Keep <code>id</code> on your server (in the session); show <code>code</code> and a link to <code>whatsapp_url</code>. <code>POST /api/v1/inbound/status</code> with <code>{ "id": "..." }</code> then answers <code>{ "status": "pending" }</code> until the message arrives, <code>{ "status": "verified", "verified": true, "phone": "+33612345678", "purpose": "signup" }</code> once, then HTTP 422 <code>code_expired</code>.</p>
+        <p>With Laravel, the bundled controller has both steps ready: <code>POST /authwapp/inbound/start</code> and <code>POST /authwapp/inbound/status</code>. See the <a href="https://github.com/HI-techstore/AuthWapp/blob/main/integrations/laravel/README.md">Laravel integration</a>.</p>
+        <h3 id="official-notes">Good to know</h3>
+        <ul>
+          <li><strong>Pass <code>phone</code> when you already know the number</strong> (sign-in, changing a number). Otherwise someone could start a verification, show the code to another person and get them to send it: the first one's session would then hold the second one's number. With <code>phone</code>, only a message from that number counts. Codes expire after <code>INBOUND_TTL_SECONDS</code> (10 minutes).</li>
+          <li>In a few countries (Brazil, Mexico, Argentina) WhatsApp writes a number differently from the way people type it. The number returned is WhatsApp's.</li>
+          <li>Pending verifications live in memory: a restart drops them.</li>
+          <li>Meta's terms and the WhatsApp Business policy apply to your business account.</li>
         </ul>
       </section>
 

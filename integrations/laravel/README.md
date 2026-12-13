@@ -143,6 +143,53 @@ Messages shown to visitors go through `__()`. To translate them, add them to
 }
 ```
 
+## Official mode: the visitor sends the code
+
+When the gateway runs its official mode (see "Official mode" in the gateway's README), the
+controller offers a second way that sends nothing from your number:
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /authwapp/inbound/start` | `{ phone? }` | `code`, `whatsapp_url`, `expires_in` |
+| `POST /authwapp/inbound/status` | `{}` | `{ verified: false }` while waiting, then `{ verified: true, phone }` |
+
+Show the code with a button that opens `whatsapp_url`, then ask for the status every few
+seconds:
+
+```js
+const post = (url, body = {}) => fetch(url, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+  },
+  body: JSON.stringify(body),
+}).then(response => response.json())
+
+const started = await post('/authwapp/inbound/start')
+// show started.code, and a link: <a href={started.whatsapp_url}>Send it on WhatsApp</a>
+
+const timer = setInterval(async () => {
+  const result = await post('/authwapp/inbound/status')
+  if (result.verified) {
+    clearInterval(timer)
+    // result.phone is verified; AuthWappOtpController::verifiedPhone() returns it on the server
+  } else if (result.error) {
+    clearInterval(timer) // expired: offer to start again
+  }
+}, 3000)
+```
+
+Pass `phone` to `/authwapp/inbound/start` when you already know the number (sign-in,
+changing a number): only a message from that number then counts. The verified number ends up
+in the same place as with a code, so `verifiedPhone()` and `verified()` work for both ways.
+
+From your own code: `$authwapp->startInbound('login', $phone)` and
+`$authwapp->inboundStatus($id)` (null while waiting, the number once verified).
+
+If the gateway does not run the official mode, remove the two `inbound` routes.
+
 ## Before going live
 
 - **Throttle the send endpoint hard.** The bundled routes allow 3 requests per minute per

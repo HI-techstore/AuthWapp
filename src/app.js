@@ -7,6 +7,9 @@ import { createLogger } from './logger.js'
 import { OtpStore } from './otp-store.js'
 import { createServer } from './server.js'
 import { WhatsAppClient } from './whatsapp/client.js'
+import { InboundStore } from './inbound.js'
+import { createCloudApi } from './whatsapp/cloud.js'
+import { DisabledClient } from './whatsapp/disabled.js'
 import { DryRunClient } from './whatsapp/dry-run.js'
 
 function readVersion() {
@@ -21,10 +24,12 @@ function readVersion() {
  * Wires the gateway together: WhatsApp session + HTTP API.
  * `whatsapp` and `log` can be injected (the tests do).
  */
-export function createApp(config, { log = createLogger(config.logLevel), whatsapp } = {}) {
+export function createApp(config, { log = createLogger(config.logLevel), whatsapp, cloudApi } = {}) {
   const client =
     whatsapp ??
-    (config.dryRun
+    (!config.linkedDevice
+      ? new DisabledClient()
+      : config.dryRun
       ? new DryRunClient({ log })
       : new WhatsAppClient({
           authDir: config.authDir,
@@ -48,8 +53,14 @@ export function createApp(config, { log = createLogger(config.logLevel), whatsap
     ttlSeconds: config.otpTtlSeconds,
     maxAttempts: config.otpMaxAttempts,
   })
+  // The official mode runs beside the linked device, or alone with LINKED_DEVICE=false.
+  const inbound = config.cloud.enabled ? new InboundStore({ ttlSeconds: config.inboundTtlSeconds }) : null
+  const cloud = config.cloud.enabled ? cloudApi ?? createCloudApi({ ...config.cloud, log }) : null
+
   const server = createServer({
     config,
+    inbound,
+    cloud,
     authenticate: createAuthenticator(config.apiKeys),
     limiter,
     otpStore,

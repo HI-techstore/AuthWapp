@@ -1,9 +1,15 @@
 import http from 'node:http'
 import { GatewayError } from './errors.js'
+import { inboundLocale, renderInboundConfirmation, renderInboundRequest } from './inbound.js'
 import { maskPhone, normalizePhone, PhoneError } from './phone.js'
+import { sameSecret, validSignature } from './whatsapp/cloud.js'
 import { renderOtpMessage } from './templates.js'
 
 const MAX_BODY_BYTES = 16 * 1024
+// Meta may batch several events in one webhook call.
+const MAX_WEBHOOK_BYTES = 256 * 1024
+/** A handler returning { [TEXT]: string } answers in plain text instead of JSON. */
+const TEXT = Symbol('text')
 const DEFAULT_PURPOSE = 'default'
 
 const LIMIT_MESSAGES = {
@@ -29,13 +35,21 @@ const VERIFY_MESSAGES = {
  *   GET  /api/v1/session            detailed state of the WhatsApp session
  *   POST /api/v1/session/restart    reconnects / starts linking again
  *   POST /api/v1/session/logout     unlinks the number and wipes the local session
+ *
+ * Official mode, when WHATSAPP_BUSINESS_NUMBER and META_* are set:
+ *
+ *   POST /api/v1/inbound/start      { purpose?, phone?, locale? }  code + WhatsApp link to show
+ *   POST /api/v1/inbound/status     { id }  pending, verified (once) or expired
+ *   GET  /webhooks/whatsapp         Meta's subscription check (public, needs META_VERIFY_TOKEN)
+ *   POST /webhooks/whatsapp         messages forwarded by Meta (public, signed with META_APP_SECRET)
  */
 /** Send failures raised before the message is handed to WhatsApp. */
 const NOTHING_SENT = new Set(['not_connected', 'lookup_failed'])
 
-export function createServer({ config, authenticate, limiter, otpStore, whatsapp, log, version = '0.0.0' }) {
+export function createServer({ config, authenticate, limiter, otpStore, whatsapp, inbound = null, cloud = null, log, version = '0.0.0' }) {
   const startedAt = Date.now()
   const rejected = { count: 0, lastLogAt: 0 }
+  const badWebhooks = { count: 0, lastLogAt: 0 }
 
   const routes = new Map([
     ['GET /health', { public: true, handler: health }],
@@ -45,8 +59,16 @@ export function createServer({ config, authenticate, limiter, otpStore, whatsapp
     ['POST /api/v1/session/restart', { handler: restartSession }],
     ['POST /api/v1/session/logout', { handler: logoutSession }],
   ])
+  if (inbound) {
+    routes.set('POST /api/v1/inbound/start', { handler: startInbound })
+    routes.set('POST /api/v1/inbound/status', { handler: inboundStatus })
+    routes.set('GET /webhooks/whatsapp', { public: true, handler: confirmWebhook })
+    routes.set('POST /webhooks/whatsapp', { public: true, raw: true, maxBody: MAX_WEBHOOK_BYTES, handler: receiveWebhook })
+  }
 
   function health() {
+    // Without the linked device there is no connection to watch: the webhook works as long as the process runs.
+    if (!config.linkedDevice) return { state: 'inbound_only' }
     if (!whatsapp.isReady()) {
       throw new GatewayError('not_connected', 'The gateway is not connected to WhatsApp.', { status: 503, extra: { state: whatsapp.state } })
     }
@@ -61,7 +83,91 @@ export function createServer({ config, authenticate, limiter, otpStore, whatsapp
       uptime_seconds: Math.round((Date.now() - startedAt) / 1000),
       pending_codes: otpStore.size,
       limits: limiter.stats(),
+      inbound: inbound ? { pending: inbound.size, confirmation_message: cloud.canReply } : null,
     }
+  }
+
+  function startInbound(payload) {
+    const purpose = parsePurpose(payload.purpose)
+    const expected = payload.phone === undefined || payload.phone === null || payload.phone === '' ? null : parsePhone(payload.phone)
+    const locale = inboundLocale(payload.locale, config.defaultLocale)
+
+    const created = inbound.create({ purpose, expectedDigits: expected?.digits ?? null, locale })
+    if (!created) {
+      throw new GatewayError('rate_limited', 'Too many verifications in progress. Try again in a few minutes.', { status: 429, retryAfter: 60, extra: { limit: 'inbound_capacity' } })
+    }
+
+    const text = renderInboundRequest({ token: created.token, locale, appName: config.appName })
+    return {
+      id: created.id,
+      code: created.token,
+      text,
+      whatsapp_url: `https://wa.me/${config.cloud.businessNumber}?text=${encodeURIComponent(text)}`,
+      business_number: `+${config.cloud.businessNumber}`,
+      purpose,
+      expires_in: created.expiresIn,
+    }
+  }
+
+  function inboundStatus(payload) {
+    if (typeof payload.id !== 'string' || !/^[0-9a-f]{32}$/.test(payload.id)) {
+      throw new GatewayError('invalid_request', 'id is required: the one returned by /api/v1/inbound/start.', { status: 400 })
+    }
+    const result = inbound.status(payload.id)
+    if (result.status === 'verified') {
+      log.info(`Number verified by inbound message: ${maskPhone(result.phone)} ("${result.purpose}").`)
+      return { status: 'verified', verified: true, phone: `+${result.phone}`, purpose: result.purpose }
+    }
+    if (result.status === 'pending') return { status: 'pending', verified: false, purpose: result.purpose }
+    // Same rule as /otp/verify: anything but a pass is an error status.
+    throw new GatewayError('code_expired', 'This verification expired, was already collected, or never existed.', { status: 422, extra: { status: 'expired', verified: false } })
+  }
+
+  function confirmWebhook(_payload, { query }) {
+    if (query.get('hub.mode') === 'subscribe' && sameSecret(query.get('hub.verify_token'), config.cloud.verifyToken)) {
+      log.info('Meta confirmed the webhook subscription.')
+      return { [TEXT]: String(query.get('hub.challenge') ?? '').slice(0, 200) }
+    }
+    throw new GatewayError('forbidden', 'Webhook verification failed.', { status: 403 })
+  }
+
+  function receiveWebhook(_payload, { raw, req }) {
+    // Anyone can reach this URL: only a body signed with the app secret is read.
+    if (!validSignature(raw, req.headers['x-hub-signature-256'], config.cloud.appSecret)) {
+      noteRejected(req, '/webhooks/whatsapp', badWebhooks, 'Unsigned or badly signed webhook call')
+      throw new GatewayError('unauthorized', 'Invalid signature.', { status: 401 })
+    }
+
+    let body
+    try {
+      body = JSON.parse(raw.toString('utf8'))
+    } catch {
+      return {}
+    }
+
+    for (const entry of asArray(body?.entry)) {
+      for (const change of asArray(entry?.changes)) {
+        const value = change?.value
+        // With several numbers on the same Meta app, only this gateway's number is handled.
+        if (config.cloud.phoneNumberId && value?.metadata?.phone_number_id !== config.cloud.phoneNumberId) continue
+        for (const message of asArray(value?.messages)) {
+          if (message?.type !== 'text') continue
+          const from = String(message.from ?? '')
+          if (!/^[1-9]\d{7,14}$/.test(from)) continue
+
+          const result = inbound.matchMessage(from, String(message.text?.body ?? '').slice(0, 1000))
+          if (!result.verified) {
+            if (result.reason === 'wrong_number') log.warn(`A verification code was sent from ${maskPhone(from)}, which is not the number it was issued for.`)
+            continue
+          }
+          log.info(`Verification message received from ${maskPhone(from)} ("${result.challenge.purpose}").`)
+          // Answered after Meta got its 200: a slow reply must not make Meta resend the event.
+          const confirmation = renderInboundConfirmation({ locale: result.challenge.locale, appName: config.appName })
+          setImmediate(() => cloud.reply(from, confirmation))
+        }
+      }
+    }
+    return {}
   }
 
   async function sendOtp(payload) {
@@ -163,9 +269,12 @@ export function createServer({ config, authenticate, limiter, otpStore, whatsapp
       throw new GatewayError('unauthorized', 'Missing or invalid API key. Send it as "Authorization: Bearer <key>".', { status: 401 })
     }
 
-    const rawBody = await readBody(req)
+    const rawBody = await readBody(req, route.maxBody)
+    const query = new URL(req.url ?? '/', 'http://gateway').searchParams
     let payload = {}
-    if (req.method === 'POST' && rawBody.length > 0) {
+    if (route.raw) {
+      // Checked against its signature before anything else: the handler parses it itself.
+    } else if (req.method === 'POST' && rawBody.length > 0) {
       try {
         payload = JSON.parse(rawBody.toString('utf8'))
       } catch {
@@ -178,18 +287,19 @@ export function createServer({ config, authenticate, limiter, otpStore, whatsapp
       }
     }
 
-    const result = await route.handler(payload)
-    respond(res, 200, { ok: true, ...result })
+    const result = await route.handler(payload, { raw: rawBody, req, query })
+    if (result?.[TEXT] !== undefined) respondText(res, 200, result[TEXT])
+    else respond(res, 200, { ok: true, ...result })
   }
 
   /** Rejections are logged, but at most once every 10 s: a flood of requests must not drown the logs. */
-  function noteRejected(req, pathname) {
-    rejected.count += 1
+  function noteRejected(req, pathname, counter = rejected, what = 'Unauthorized request') {
+    counter.count += 1
     const now = Date.now()
-    if (now - rejected.lastLogAt < 10_000) return
-    log.warn(`Unauthorized request on ${req.method} ${pathname} from ${req.socket.remoteAddress} — ${rejected.count} rejected since the last warning.`)
-    rejected.count = 0
-    rejected.lastLogAt = now
+    if (now - counter.lastLogAt < 10_000) return
+    log.warn(`${what} on ${req.method} ${pathname} from ${req.socket.remoteAddress} — ${counter.count} rejected since the last warning.`)
+    counter.count = 0
+    counter.lastLogAt = now
   }
 
   function fail(req, res, err) {
@@ -242,7 +352,11 @@ function parsePurpose(value) {
   return purpose
 }
 
-function readBody(req) {
+function asArray(value) {
+  return Array.isArray(value) ? value : []
+}
+
+function readBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = []
     let size = 0
@@ -250,7 +364,7 @@ function readBody(req) {
     req.on('data', chunk => {
       if (tooLarge) return
       size += chunk.length
-      if (size > MAX_BODY_BYTES) {
+      if (size > maxBytes) {
         tooLarge = true
         chunks.length = 0
         return
@@ -276,4 +390,15 @@ function respond(res, statusCode, body, headers) {
     ...headers,
   })
   res.end(json)
+}
+
+function respondText(res, statusCode, text) {
+  if (res.headersSent || res.writableEnded) return
+  res.writeHead(statusCode, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Content-Length': Buffer.byteLength(text),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  })
+  res.end(text)
 }

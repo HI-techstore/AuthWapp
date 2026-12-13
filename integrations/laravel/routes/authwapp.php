@@ -33,4 +33,15 @@ Route::prefix('authwapp')->name('authwapp.')->group(function () {
     Route::post('/verify', [AuthWappOtpController::class, 'verify'])
         ->middleware('throttle:10,1,authwapp-verify')
         ->name('verify');
+
+    // Official mode (WhatsApp Business Platform): the visitor sends the code to you.
+    // Remove these two routes if the gateway does not run it.
+    Route::post('/inbound/start', [AuthWappOtpController::class, 'startInbound'])
+        ->middleware('throttle:3,1,authwapp-inbound')
+        ->name('inbound.start');
+
+    // Polled by the page every few seconds while the visitor sends the message.
+    Route::post('/inbound/status', [AuthWappOtpController::class, 'inboundStatus'])
+        ->middleware('throttle:40,1,authwapp-inbound-status')
+        ->name('inbound.status');
 });

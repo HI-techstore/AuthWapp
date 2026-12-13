@@ -9,10 +9,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
- * Phone verification in two steps:
+ * Phone verification, in either of two ways:
  *
- *   POST /authwapp/send    { phone }   a code is sent by WhatsApp
- *   POST /authwapp/verify  { code }    the code is checked
+ *   By a code sent to the visitor (linked-device mode)
+ *     POST /authwapp/send            { phone }   a code is sent by WhatsApp
+ *     POST /authwapp/verify          { code }    the code is checked
+ *
+ *   By a message the visitor sends (official mode, WhatsApp Business Platform)
+ *     POST /authwapp/inbound/start   { phone? }  returns a code and a WhatsApp link to show
+ *     POST /authwapp/inbound/status  {}          poll until the message has arrived
  *
  * Once a code is accepted, the verified number is kept in the session for a few minutes.
  * Read it with AuthWappOtpController::verifiedPhone($request), which checks that it is
@@ -74,6 +79,82 @@ class AuthWappOtpController extends Controller
             return $this->failure($e);
         }
 
+        $this->markVerified($request, $phone);
+
+        return response()->json([
+            'verified' => true,
+            'phone' => $phone,
+            'message' => __('Your number is verified.'),
+        ]);
+    }
+
+    public function startInbound(Request $request, AuthWappClient $authwapp): JsonResponse
+    {
+        $input = $request->validate([
+            'phone' => ['nullable', 'string', 'max:32'],
+        ]);
+
+        if ($this->sendBudgetExceeded($request)) {
+            return response()->json([
+                'error' => 'rate_limited',
+                'message' => __('Please wait a moment before trying again.'),
+            ], 429);
+        }
+
+        try {
+            $started = $authwapp->startInbound(self::PURPOSE, $input['phone'] ?? null, app()->getLocale());
+        } catch (AuthWappException $e) {
+            return $this->failure($e);
+        }
+
+        // The id stays on the server: the browser only gets what it must show.
+        $request->session()->put('authwapp.inbound', $started['id']);
+        $request->session()->forget('authwapp.verified');
+
+        return response()->json([
+            'code' => $started['code'],
+            'whatsapp_url' => $started['whatsapp_url'],
+            'business_number' => $started['business_number'],
+            'expires_in' => $started['expires_in'],
+            'message' => __('Send us the code on WhatsApp to verify your number.'),
+        ]);
+    }
+
+    public function inboundStatus(Request $request, AuthWappClient $authwapp): JsonResponse
+    {
+        $id = $request->session()->get('authwapp.inbound');
+
+        if (! is_string($id) || $id === '') {
+            return response()->json(['message' => __('Start the verification first.')], 422);
+        }
+
+        try {
+            $phone = $authwapp->inboundStatus($id);
+        } catch (AuthWappException $e) {
+            if ($e->errorCode === 'code_expired') {
+                $request->session()->forget('authwapp.inbound');
+            }
+
+            return $this->failure($e);
+        }
+
+        if ($phone === null) {
+            return response()->json(['verified' => false, 'status' => 'pending']);
+        }
+
+        $request->session()->forget('authwapp.inbound');
+        $this->markVerified($request, $phone);
+
+        return response()->json([
+            'verified' => true,
+            'phone' => $phone,
+            'message' => __('Your number is verified.'),
+        ]);
+    }
+
+    /** Both ways end here once the person has proved they own $phone. */
+    private function markVerified(Request $request, string $phone): void
+    {
         // A session that gains a verified number gets a new identifier, like one that signs in.
         $request->session()->regenerate();
         $request->session()->forget('authwapp.pending');
@@ -84,12 +165,6 @@ class AuthWappOtpController extends Controller
         ]);
 
         $this->verified($request, $phone);
-
-        return response()->json([
-            'verified' => true,
-            'phone' => $phone,
-            'message' => __('Your number is verified.'),
-        ]);
     }
 
     /**

@@ -74,6 +74,43 @@ export function loadConfig(env = process.env) {
 
   const dataDir = path.resolve(ROOT_DIR, text('DATA_DIR', 'data'))
 
+  // Official mode: verification by a message the visitor sends to a WhatsApp Business number.
+  let businessNumber = ''
+  if (text('WHATSAPP_BUSINESS_NUMBER') !== '') {
+    try {
+      businessNumber = normalizePhone(text('WHATSAPP_BUSINESS_NUMBER')).digits
+    } catch {
+      errors.push('WHATSAPP_BUSINESS_NUMBER must be your WhatsApp Business number in international format, e.g. +15551234567.')
+    }
+  }
+  const cloud = {
+    businessNumber,
+    verifyToken: text('META_VERIFY_TOKEN'),
+    appSecret: text('META_APP_SECRET'),
+    phoneNumberId: text('META_PHONE_NUMBER_ID'),
+    accessToken: text('META_ACCESS_TOKEN'),
+    graphVersion: text('META_GRAPH_VERSION', 'v23.0'),
+  }
+  cloud.enabled = Boolean(cloud.businessNumber && cloud.verifyToken && cloud.appSecret)
+  const cloudStarted = text('WHATSAPP_BUSINESS_NUMBER') !== '' || cloud.verifyToken !== '' || cloud.appSecret !== ''
+  if (cloudStarted && !cloud.enabled) {
+    errors.push('The official mode needs WHATSAPP_BUSINESS_NUMBER, META_VERIFY_TOKEN and META_APP_SECRET together.')
+  }
+  if (cloud.verifyToken !== '' && cloud.verifyToken.length < 16) {
+    errors.push('META_VERIFY_TOKEN is too short: use at least 16 random characters.')
+  }
+  if (Boolean(cloud.phoneNumberId) !== Boolean(cloud.accessToken)) {
+    errors.push('META_PHONE_NUMBER_ID and META_ACCESS_TOKEN go together: set both to send a confirmation, or neither.')
+  }
+  if (!/^v\d{1,3}\.\d{1,2}$/.test(cloud.graphVersion)) {
+    errors.push(`META_GRAPH_VERSION must look like v23.0 (got "${cloud.graphVersion}").`)
+  }
+
+  const linkedDevice = boolean('LINKED_DEVICE', true)
+  if (!linkedDevice && !cloud.enabled) {
+    errors.push('LINKED_DEVICE=false leaves the gateway with nothing to do: set up the official mode (WHATSAPP_BUSINESS_NUMBER, META_*) as well.')
+  }
+
   const config = {
     apiKeys,
     host: text('HOST', '127.0.0.1'),
@@ -96,6 +133,9 @@ export function loadConfig(env = process.env) {
     sendTimeoutMs: integer('SEND_TIMEOUT_MS', 15000, 2000, 60000),
     minSendGapMs: integer('MIN_SEND_GAP_MS', 1000, 0, 60000),
     recipientRetentionMs: integer('RECIPIENT_RETENTION_HOURS', 168, 0, 8760) * 60 * 60 * 1000,
+    linkedDevice,
+    cloud: Object.freeze(cloud),
+    inboundTtlSeconds: integer('INBOUND_TTL_SECONDS', 600, 60, 3600),
   }
 
   if (errors.length > 0) {

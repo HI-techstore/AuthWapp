@@ -135,6 +135,54 @@ class AuthWappClient
     }
 
     /**
+     * Official mode: starts a verification by inbound message. Show the visitor the
+     * returned "code" and a button to "whatsapp_url"; they send the message, and
+     * inboundStatus() then tells you which number it came from.
+     *
+     * @param  string|null  $phone  when given, only a message from this number counts
+     * @return array{id: string, code: string, text: string, whatsapp_url: string, business_number: string, purpose: string, expires_in: int}
+     *
+     * @throws AuthWappException
+     */
+    public function startInbound(string $purpose = 'default', ?string $phone = null, ?string $locale = null): array
+    {
+        $payload = ['purpose' => $purpose];
+
+        if ($phone !== null && $phone !== '') {
+            $payload['phone'] = $this->normalizePhone($phone);
+        }
+
+        if ($locale !== null && $locale !== '') {
+            $payload['locale'] = $locale;
+        }
+
+        return $this->post('/api/v1/inbound/start', $payload);
+    }
+
+    /**
+     * Result of a verification by inbound message: null while the visitor has not sent
+     * the message yet, the verified number (+33612345678) once they have. A verified
+     * result is handed out once.
+     *
+     * @throws AuthWappException code_expired when it expired or was already collected
+     */
+    public function inboundStatus(string $id): ?string
+    {
+        $data = $this->post('/api/v1/inbound/status', ['id' => $id]);
+
+        if (($data['status'] ?? null) === 'pending') {
+            return null;
+        }
+
+        // Never treat anything but an explicit confirmation as a pass.
+        if (($data['verified'] ?? null) !== true || ! is_string($data['phone'] ?? null)) {
+            throw new AuthWappException('gateway_error', 'Unexpected answer from the AuthWapp gateway.', 200, $data);
+        }
+
+        return $data['phone'];
+    }
+
+    /**
      * Puts a phone number in the international format the gateway expects.
      *
      * Numbers starting with "+" or "00" are already international. Any other number is

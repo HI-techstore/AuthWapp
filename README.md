@@ -19,8 +19,9 @@ curl -X POST http://127.0.0.1:3000/api/v1/otp/send \
 > AuthWapp talks to WhatsApp through [Baileys](https://github.com/WhiskeySockets/Baileys), an
 > unofficial WhatsApp Web library. This is not the WhatsApp Business API and it is against
 > WhatsApp's Terms of Service: the number you link can be restricted or banned at any time.
-> Read [Keeping your number alive](#keeping-your-number-alive) before relying on it.
-> AuthWapp is not affiliated with, endorsed by or connected to WhatsApp or Meta.
+> Read [Keeping your number alive](#keeping-your-number-alive) before relying on it, or use the
+> [official mode](#official-mode-whatsapp-business-platform), which runs on Meta's WhatsApp
+> Business Platform and stays free. AuthWapp is not affiliated with, endorsed by or connected to WhatsApp or Meta.
 
 ## Contents
 
@@ -33,6 +34,7 @@ curl -X POST http://127.0.0.1:3000/api/v1/otp/send \
 - [Security](#security)
 - [Privacy: what is stored, and where](#privacy-what-is-stored-and-where)
 - [Keeping your number alive](#keeping-your-number-alive)
+- [Official mode (WhatsApp Business Platform)](#official-mode-whatsapp-business-platform)
 - [Docker](#docker)
 - [Running it in production](#running-it-in-production)
 - [Troubleshooting](#troubleshooting)
@@ -321,6 +323,11 @@ over the file.
 | `DATA_DIR` | `data` | Where the WhatsApp session is stored. |
 | `SEND_TIMEOUT_MS` | `15000` | How long to wait for WhatsApp's acknowledgement. |
 | `MIN_SEND_GAP_MS` | `1000` | Minimum pause between two messages (a random extra is added), so the number never sends in bursts. |
+| `LINKED_DEVICE` | `true` | `false`: link no WhatsApp device, run the [official mode](#official-mode-whatsapp-business-platform) only. |
+| `WHATSAPP_BUSINESS_NUMBER`, `META_VERIFY_TOKEN`, `META_APP_SECRET` | *(empty)* | Turn the official mode on; all three together. |
+| `META_PHONE_NUMBER_ID`, `META_ACCESS_TOKEN` | *(empty)* | Optional, both or neither: answer "your number is verified" on WhatsApp. |
+| `INBOUND_TTL_SECONDS` | `600` | How long a visitor has to send the code (official mode). |
+| `META_GRAPH_VERSION` | `v23.0` | Graph API version used for the answer. |
 
 ## The WhatsApp session
 
@@ -429,6 +436,83 @@ codes looks like. Nobody outside WhatsApp knows the exact thresholds. What helps
   `account_restricted` error.
 - **Have a fallback** (email, SMS) for the day the number is restricted. For anything critical,
   the official WhatsApp Business Platform is the supported route.
+
+## Official mode (WhatsApp Business Platform)
+
+The linked-device mode is free but unofficial. AuthWapp has a second mode that runs on Meta's
+official [WhatsApp Business Platform](https://developers.facebook.com/docs/whatsapp/cloud-api)
+and stays free for you, because it reverses the direction of the message: the visitor sends the
+code to you.
+
+1. Your site calls `POST /api/v1/inbound/start` and shows the code it returns, with a button
+   to `whatsapp_url`.
+2. The visitor taps it: WhatsApp opens on a ready-made message containing the code, and they
+   press send.
+3. Meta forwards the message to the gateway's webhook. WhatsApp itself vouches for the sender's
+   number, so that number is verified. If you set it up, the gateway answers "your number is
+   verified" in the chat.
+4. Your site polls `POST /api/v1/inbound/status` until it says `verified`, with the number.
+
+Your business never starts a conversation, so it sends no paid template message. Receiving
+messages is free, and so is a reply within 24 hours of the visitor's message under Meta's
+pricing at the time of writing: check the [current pricing](https://developers.facebook.com/docs/whatsapp/pricing)
+for your countries before relying on it.
+
+Both modes can run side by side. `LINKED_DEVICE=false` runs the official mode alone: nothing
+is linked, and the unofficial library is never used.
+
+### Setting it up
+
+1. On [developers.facebook.com](https://developers.facebook.com), create an app of type
+   Business and add the WhatsApp product. Add a phone number that is **not** used in the
+   WhatsApp app (a number cannot be in both).
+2. Fill in `.env`:
+   ```env
+   WHATSAPP_BUSINESS_NUMBER=+15551234567   # the number visitors will write to
+   META_VERIFY_TOKEN=                      # a random string of your choice, 16+ characters
+   META_APP_SECRET=                        # App settings > Basic > App secret
+   # Optional, for the "your number is verified" answer:
+   META_PHONE_NUMBER_ID=                   # WhatsApp > API Setup
+   META_ACCESS_TOKEN=                      # a permanent token of a system user
+   ```
+3. Make `https://your-domain/webhooks/whatsapp` reach the gateway. Forward **this path only**
+   from the internet; `/api/` stays reachable from your application alone.
+4. In the Meta app, under WhatsApp > Configuration, set that URL as the callback URL, the
+   value of `META_VERIFY_TOKEN` as the verify token, and subscribe to the `messages` field.
+
+### API
+
+`POST /api/v1/inbound/start` with `{ "purpose": "signup", "phone": "+33612345678", "locale": "fr" }`
+(all optional) answers:
+
+```json
+{
+  "ok": true,
+  "id": "4f1c0b7e9a2d4c6f8e1a3b5c7d9e0f12",
+  "code": "AW-7K3F9Q",
+  "text": "Hello Acme, here is my verification code: AW-7K3F9Q",
+  "whatsapp_url": "https://wa.me/15551234567?text=Hello%20Acme%2C%20here%20is%20my%20verification%20code%3A%20AW-7K3F9Q",
+  "business_number": "+15551234567",
+  "purpose": "signup",
+  "expires_in": 600
+}
+```
+
+Keep `id` on your server (in the session); show `code` and a link to `whatsapp_url`.
+`POST /api/v1/inbound/status` with `{ "id": "..." }` then answers `{ "status": "pending" }`
+until the message arrives, `{ "status": "verified", "verified": true, "phone": "+33612345678",
+"purpose": "signup" }` once, then HTTP 422 `code_expired`.
+
+### Good to know
+
+- **Pass `phone` when you already know the number** (sign-in, changing a number). Otherwise
+  someone could start a verification, show the code to another person and get them to send
+  it: the first one's session would then hold the second one's number. With `phone`, only a
+  message from that number counts. Codes expire after `INBOUND_TTL_SECONDS` (10 minutes).
+- In a few countries (Brazil, Mexico, Argentina) WhatsApp writes a number differently from
+  the way people type it. The number returned is WhatsApp's.
+- Pending verifications live in memory: a restart drops them.
+- Meta's terms and the WhatsApp Business policy apply to your business account.
 
 ## Docker
 
