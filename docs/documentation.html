@@ -520,6 +520,7 @@ META_ACCESS_TOKEN=                      <span class="c"># a permanent token of a
         <ul>
           <li><strong>Pass <code>phone</code> when you already know the number</strong> (sign-in, changing a number). Otherwise someone could start a verification, show the code to another person and get them to send it: the first one's session would then hold the second one's number. With <code>phone</code>, only a message from that number counts. Codes expire after <code>INBOUND_TTL_SECONDS</code> (10 minutes).</li>
           <li>In a few countries (Brazil, Mexico, Argentina) WhatsApp writes a number differently from the way people type it. The number returned is WhatsApp's.</li>
+          <li>A number that sends 10 codes matching nothing within an hour is ignored for the rest of that hour, so codes cannot be guessed by trying them one after another.</li>
           <li>Pending verifications live in memory: a restart drops them.</li>
           <li>Meta's terms and the WhatsApp Business policy apply to your business account.</li>
         </ul>

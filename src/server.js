@@ -158,6 +158,7 @@ export function createServer({ config, authenticate, limiter, otpStore, whatsapp
           const result = inbound.matchMessage(from, String(message.text?.body ?? '').slice(0, 1000))
           if (!result.verified) {
             if (result.reason === 'wrong_number') log.warn(`A verification code was sent from ${maskPhone(from)}, which is not the number it was issued for.`)
+            if (result.reason === 'too_many_wrong_codes') log.warn(`Ignoring codes from ${maskPhone(from)}: too many that matched nothing in the last hour.`)
             continue
           }
           log.info(`Verification message received from ${maskPhone(from)} ("${result.challenge.purpose}").`)

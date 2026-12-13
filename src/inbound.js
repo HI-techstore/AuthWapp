@@ -16,6 +16,14 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const TOKEN_LENGTH = 6
 const PREFIX = 'AW-'
 
+/**
+ * A sender who keeps sending codes that match nothing is guessing: after this many in an hour,
+ * their messages are ignored, so nobody can hunt for a code someone else is about to send.
+ */
+const MAX_WRONG_CODES_PER_HOUR = 10
+const WRONG_CODE_WINDOW_MS = 60 * 60 * 1000
+const MAX_TRACKED_SENDERS = 10_000
+
 /** Finds a challenge code in a message, however it was typed ("aw-7k3f9q", "AW 7K3F9Q"). */
 const TOKEN_IN_TEXT = /\bAW[-\s]?([A-HJ-NP-Z2-9]{6})\b/i
 
@@ -33,6 +41,8 @@ const MESSAGES = {
 export class InboundStore {
   #byId = new Map()
   #byToken = new Map()
+  /** sender digits -> { count, since } of codes that matched nothing */
+  #wrongCodes = new Map()
 
   /**
    * @param {object} options
@@ -80,10 +90,15 @@ export class InboundStore {
    */
   matchMessage(fromDigits, text) {
     const found = TOKEN_IN_TEXT.exec(text)
+    // An ordinary message to the business number is none of the gateway's business.
     if (!found) return { verified: false, reason: 'no_code' }
+    if (this.#isGuessing(fromDigits)) return { verified: false, reason: 'too_many_wrong_codes' }
 
     const challenge = this.#byToken.get(PREFIX + found[1].toUpperCase())
-    if (!challenge || challenge.expiresAt <= this.now()) return { verified: false, reason: 'unknown_code' }
+    if (!challenge || challenge.expiresAt <= this.now()) {
+      this.#noteWrongCode(fromDigits)
+      return { verified: false, reason: 'unknown_code' }
+    }
     if (challenge.phone) return { verified: false, reason: 'already_verified' }
     // The application said which number it expects: a message from any other one changes nothing,
     // so a code shown to someone else cannot be completed from a stranger's phone.
@@ -110,6 +125,33 @@ export class InboundStore {
       return { status: 'expired' }
     }
     return { status: 'pending', purpose: challenge.purpose }
+  }
+
+  #isGuessing(sender) {
+    const entry = this.#wrongCodes.get(sender)
+    if (!entry) return false
+    if (this.now() - entry.since > WRONG_CODE_WINDOW_MS) {
+      this.#wrongCodes.delete(sender)
+      return false
+    }
+    return entry.count >= MAX_WRONG_CODES_PER_HOUR
+  }
+
+  #noteWrongCode(sender) {
+    const now = this.now()
+    if (this.#wrongCodes.size >= MAX_TRACKED_SENDERS) {
+      for (const [key, entry] of this.#wrongCodes) {
+        if (now - entry.since > WRONG_CODE_WINDOW_MS) this.#wrongCodes.delete(key)
+      }
+      // Still full: the oldest entries make room, memory stays bounded.
+      for (const key of this.#wrongCodes.keys()) {
+        if (this.#wrongCodes.size < MAX_TRACKED_SENDERS) break
+        this.#wrongCodes.delete(key)
+      }
+    }
+    const entry = this.#wrongCodes.get(sender)
+    if (entry && now - entry.since <= WRONG_CODE_WINDOW_MS) entry.count += 1
+    else this.#wrongCodes.set(sender, { count: 1, since: now })
   }
 
   #remove(challenge) {

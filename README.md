@@ -535,6 +535,8 @@ until the message arrives, `{ "status": "verified", "verified": true, "phone": "
   message from that number counts. Codes expire after `INBOUND_TTL_SECONDS` (10 minutes).
 - In a few countries (Brazil, Mexico, Argentina) WhatsApp writes a number differently from
   the way people type it. The number returned is WhatsApp's.
+- A number that sends 10 codes matching nothing within an hour is ignored for the rest of
+  that hour, so codes cannot be guessed by trying them one after another.
 - Pending verifications live in memory: a restart drops them.
 - Meta's terms and the WhatsApp Business policy apply to your business account.
 

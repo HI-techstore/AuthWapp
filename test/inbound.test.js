@@ -261,6 +261,24 @@ describe('InboundStore', () => {
     assert.equal(store.size, 0)
   })
 
+  test('a sender who keeps sending wrong codes is ignored for an hour, even with a right one', () => {
+    let now = 0
+    const store = new InboundStore({ ttlSeconds: 7200, now: () => now })
+    const { id, token } = store.create({ purpose: 'default', locale: 'en' })
+
+    // Messages without any code do not count: people may write to the business number.
+    for (let i = 0; i < 20; i += 1) assert.equal(store.matchMessage('33611111111', 'hello').reason, 'no_code')
+    for (let i = 0; i < 10; i += 1) assert.equal(store.matchMessage('33611111111', 'AW-ZZZZZZ').reason, 'unknown_code')
+
+    assert.equal(store.matchMessage('33611111111', token).reason, 'too_many_wrong_codes')
+    assert.equal(store.status(id).status, 'pending')
+    // Other senders are not affected.
+    assert.equal(store.matchMessage('33622222222', 'AW-ZZZZZZ').reason, 'unknown_code')
+
+    now = 60 * 60 * 1000 + 1
+    assert.equal(store.matchMessage('33611111111', token).verified, true)
+  })
+
   test('it holds a bounded number of challenges', () => {
     let now = 0
     const store = new InboundStore({ ttlSeconds: 60, maxEntries: 2, now: () => now })
